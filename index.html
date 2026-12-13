@@ -725,7 +725,8 @@ const net = {
   seenActionKeys: new Set(),
   lastBroadcastSeq: 0,
   lastHandledBroadcastSeq: 0,
-  lastHandledSnapshotSeq: 0
+  lastHandledSnapshotSeq: 0,
+  isLocalAnimating: false
 };
 
 const SFX_FILES = {
@@ -764,6 +765,7 @@ function clearAllNetListeners() {
   net.lastBroadcastSeq = 0;
   net.lastHandledBroadcastSeq = 0;
   net.lastHandledSnapshotSeq = 0;
+  net.isLocalAnimating = false;
 }
 
 let clientDiceSpinTimer = null;
@@ -1094,12 +1096,20 @@ function broadcastToPlayers(payload) {
   }).catch(() => {});
 }
 
+function syncCriticalEvent(eventName, data = {}) {
+  if (net.role === 'HOST') {
+    broadcastToPlayers({ type: 'CRITICAL_EVENT', eventName, data });
+  } else if (net.role === '1P' || net.role === '2P') {
+    sendToHost({ type: 'CRITICAL_EVENT', eventName, data });
+  }
+}
+
 let quizzes = JSON.parse(localStorage.getItem('iso_tactics_quizzes')) || [];
 
 const MAP_SIZE = 10;
 let layout = [];
 let undergroundLayout = [];
-let viewedFloor = 0; // 0: 1F 지상, 1: B1 지하
+let viewedFloor = 0;
 let juiceTimerInterval = null;
 let skillWaitInterval = null;
 let localSkillWaitInterval = null;
@@ -1113,8 +1123,6 @@ let selectedNpcTarget = null;
 let pendingRatControlResolve = null;
 let pendingNpcControlResolve = null;
 
-// 타일 코드:
-// 0: 도로(1F), 1: 개집(좌), 2: 🐕기지, 3: 🐈기지, 4: 나무, 5: 물, 6: 개집(우), 7: 🪜 계단(1F↔B1), 8: 🕳️ 지하통로(B1)
 const MAP_PRESETS = {
   downtown: [
     [2,0,0,1,0,0,4,0,0,0],
@@ -1218,17 +1226,9 @@ let state = {
   diceModalOpen: false, diceRolled: false, diceDisplayHtml: '⚀', diceDescHtml: '', diceTitleHtml: ''
 };
 
-function isLadderTile(val) {
-  return val === 7;
-}
-
-function getFloorGrid(floor) {
-  return floor === 1 ? undergroundLayout : layout;
-}
-
-function getFloorLabel(floor) {
-  return floor === 1 ? 'B1' : '1F';
-}
+function isLadderTile(val) { return val === 7; }
+function getFloorGrid(floor) { return floor === 1 ? undergroundLayout : layout; }
+function getFloorLabel(floor) { return floor === 1 ? 'B1' : '1F'; }
 
 function updateFloorSwitchUI() {
   const btn = document.getElementById('btn-toggle-floor');
@@ -1242,9 +1242,7 @@ function updateFloorSwitchUI() {
       btn.classList.remove('b1-active');
     }
   }
-  if (container) {
-    container.classList.toggle('floor-b1', viewedFloor === 1);
-  }
+  if (container) container.classList.toggle('floor-b1', viewedFloor === 1);
   const dogFloorEl = document.getElementById('hud-dog-floor');
   const catFloorEl = document.getElementById('hud-cat-floor');
   if (dogFloorEl) dogFloorEl.innerText = `(${getFloorLabel(state.policeUnit.floor || 0)})`;
@@ -1304,9 +1302,7 @@ function renderGameBoardFloor(floor = viewedFloor) {
         badge.className = 'ladder-badge';
         badge.innerText = '🪜';
         cell.appendChild(badge);
-      } else if (floor === 1 && val === 8) {
-        cell.classList.add('underground-road');
-      } else if (floor === 1 && val === 0) {
+      } else if (floor === 1 && (val === 8 || val === 0)) {
         cell.classList.add('underground-road');
       } else if (val === 0) {
         cell.classList.add('road');
@@ -1426,22 +1422,25 @@ function requestAction(actionType, extra = null) {
 
   if (net.role === '1P' || net.role === '2P') {
     if (actionType === 'SELECT_TILE') {
-      sendToHost({ type: 'PLAYER_ACTION', action: 'SELECT_TILE', r: extra.r, c: extra.c, floor: extra.floor ?? viewedFloor });
+      const targetFloor = extra.floor ?? viewedFloor;
+      handleTileClick(extra.r, extra.c, targetFloor);
+      sendToHost({ type: 'SELECT_TILE', r: extra.r, c: extra.c, floor: targetFloor });
       return;
     }
     if (actionType === 'ROLL_DICE' || actionType === 'CONFIRM_DICE') {
       const targetTeam = state.diceTemp.team || state.currentTeam;
       if (!canCurrentUserControlTeam(targetTeam)) return;
-      const rollBtn = document.getElementById('btn-dice-roll');
-      const confBtn = document.getElementById('btn-dice-confirm');
       if (actionType === 'ROLL_DICE') {
+        const rollBtn = document.getElementById('btn-dice-roll');
         if (rollBtn) rollBtn.disabled = true;
         startClientDiceSpinPreview();
+        rollDiceSequence();
+      } else {
+        const confBtn = document.getElementById('btn-dice-confirm');
+        if (confBtn) confBtn.disabled = true;
+        confirmDice();
+        sendToHost({ type: 'PLAYER_ACTION', action: 'CONFIRM_DICE', movePoints: state.movePoints });
       }
-      if (actionType === 'CONFIRM_DICE' && confBtn) {
-        confBtn.disabled = true;
-      }
-      sendToHost({ type: 'PLAYER_ACTION', action: actionType });
       return;
     }
     if (actionType === 'CONFIRM_MOVE') {
@@ -1452,12 +1451,17 @@ function requestAction(actionType, extra = null) {
       if (!canConfirm) return;
       stopJuiceTimer();
       stopLocalSkillWaitTimer();
-      sendToHost({ type: 'PLAYER_ACTION', action: 'CONFIRM_MOVE' });
+      const chosen = selectedMoveTarget || selectedRatTarget || selectedNpcTarget;
+      if (chosen) {
+        sendToHost({ type: 'CONFIRM_MOVE', r: chosen.r, c: chosen.c, floor: chosen.floor || 0 });
+      }
+      confirmSelectedMove();
       return;
     }
     if (actionType.startsWith('SKILL_')) {
       if (!canCurrentUserControlTeam(state.currentTeam)) return;
       stopLocalSkillWaitTimer();
+      executeAuthorizedAction(net.role, actionType);
       sendToHost({ type: 'PLAYER_ACTION', action: actionType });
       return;
     }
@@ -1470,12 +1474,10 @@ function requestAction(actionType, extra = null) {
 function executeAuthorizedAction(actor, actionType, extra = null) {
   if (actionType === 'SELECT_TILE' && extra) {
     handleTileClick(extra.r, extra.c, extra.floor ?? viewedFloor);
-    syncGameStateToPlayers();
   } else if (actionType === 'ROLL_DICE') {
     rollDiceSequence();
   } else if (actionType === 'CONFIRM_DICE') {
     confirmDice();
-    syncGameStateToPlayers();
   } else if (actionType === 'CONFIRM_MOVE') {
     stopJuiceTimer();
     confirmSelectedMove();
@@ -1483,7 +1485,6 @@ function executeAuthorizedAction(actor, actionType, extra = null) {
     useNpcSupport();
   } else if (actionType === 'SKILL_TASER') {
     useTaser();
-    syncGameStateToPlayers();
   } else if (actionType === 'SKILL_GROOMING') {
     useGrooming();
   } else if (actionType === 'SKILL_DISGUISE') {
@@ -1495,54 +1496,90 @@ function executeAuthorizedAction(actor, actionType, extra = null) {
 
 function handleHostReceivedData(senderRole, payload) {
   if (!payload || !payload.type) return;
+
+  if (payload.type === 'SELECT_TILE') {
+    setMoveArrowTarget(payload.r, payload.c, payload.floor || 0);
+    return;
+  }
+
+  if (payload.type === 'CONFIRM_MOVE') {
+    setMoveArrowTarget(payload.r, payload.c, payload.floor || 0);
+    return;
+  }
+
+  if (payload.type === 'CRITICAL_EVENT') {
+    applyCriticalEventState(payload.eventName, payload.data, false);
+    broadcastToPlayers({ type: 'CRITICAL_EVENT', eventName: payload.eventName, data: payload.data });
+    return;
+  }
+
   if (payload.type === 'PLAYER_ACTION') {
     const allowedTeam = senderRole === '1P' ? 'POLICE' : 'THIEF';
     const act = payload.action;
 
-    if (act === 'SELECT_TILE') {
-      if (state.phase === 'MOVE' && state.currentTeam === allowedTeam) {
-        executeAuthorizedAction(senderRole, 'SELECT_TILE', { r: payload.r, c: payload.c, floor: payload.floor });
-      } else if (state.phase === 'RAT_CONTROL_TARGETING' && senderRole === '2P') {
-        executeAuthorizedAction(senderRole, 'SELECT_TILE', { r: payload.r, c: payload.c, floor: payload.floor });
-      } else if (state.phase === 'NPC_CONTROL_TARGETING' && senderRole === '1P') {
-        executeAuthorizedAction(senderRole, 'SELECT_TILE', { r: payload.r, c: payload.c, floor: payload.floor });
-      } else if (state.phase === 'TASER_TARGETING' && senderRole === '1P') {
-        executeAuthorizedAction(senderRole, 'SELECT_TILE', { r: payload.r, c: payload.c, floor: payload.floor });
-      }
-      return;
-    }
-
-    if (act === 'ROLL_DICE' || act === 'CONFIRM_DICE') {
-      const activeTeam = state.diceTemp.team || state.currentTeam;
-      if (activeTeam === allowedTeam) {
-        state.diceTemp.team = activeTeam;
-        if (!state.diceTemp.isWinnerTurn) {
-          state.diceTemp.isWinnerTurn = Boolean(state.isWinnerTurn);
-        }
-        if (act === 'ROLL_DICE') {
-          state.diceRolled = false;
-        }
-        executeAuthorizedAction(senderRole, act);
-      }
-      return;
-    }
-
-    if (act === 'CONFIRM_MOVE') {
-      if (state.phase === 'MOVE' && state.currentTeam === allowedTeam) {
-        executeAuthorizedAction(senderRole, act);
-      } else if (state.phase === 'RAT_CONTROL_TARGETING' && senderRole === '2P') {
-        executeAuthorizedAction(senderRole, act);
-      } else if (state.phase === 'NPC_CONTROL_TARGETING' && senderRole === '1P') {
-        executeAuthorizedAction(senderRole, act);
-      }
+    if (act === 'CONFIRM_DICE' && typeof payload.movePoints === 'number') {
+      state.movePoints = payload.movePoints;
+      state.currentTeam = allowedTeam;
       return;
     }
 
     if (act.startsWith('SKILL_')) {
-      if (state.currentTeam === allowedTeam) {
-        executeAuthorizedAction(senderRole, act);
-      }
+      broadcastToPlayers({ type: 'REMOTE_SKILL', senderRole, action: act });
     }
+  }
+}
+
+function applyCriticalEventState(eventName, data = {}, emitRemote = true) {
+  if (eventName === 'MEAT_GAINED') {
+    state.jewelsFound = data.jewelsFound ?? state.jewelsFound;
+    if (typeof data.r === 'number' && typeof data.c === 'number') {
+      const b = state.buildings.find(x => x.r === data.r && x.c === data.c && (x.floor || 0) === (data.floor || 0));
+      if (b) b.hasJewel = false;
+      triggerVFX('jewel', '+1 🍖', data.r, data.c, false);
+    }
+    if (data.spawnRat && !state.madDog.active) {
+      state.madDog.active = true;
+      if (typeof data.ratR === 'number' && typeof data.ratC === 'number') {
+        state.madDog.r = data.ratR;
+        state.madDog.c = data.ratC;
+      }
+      spawnMadDog();
+    }
+    if (data.spawnNpc && !state.policeNpc.active) {
+      state.policeNpc.active = true;
+      spawnPoliceNpc();
+    }
+    updateHUD();
+    if (emitRemote) syncCriticalEvent('MEAT_GAINED', data);
+  } else if (eventName === 'BITE_OR_CATCH') {
+    if (typeof data.thiefLives === 'number') {
+      state.thiefLives = data.thiefLives;
+    }
+    if (data.thiefPos) {
+      state.thiefUnit.r = data.thiefPos.r;
+      state.thiefUnit.c = data.thiefPos.c;
+      state.thiefUnit.floor = data.thiefPos.floor || 0;
+      syncTokenPosition('THIEF', false);
+    }
+    if (data.policePos) {
+      state.policeUnit.r = data.policePos.r;
+      state.policeUnit.c = data.policePos.c;
+      state.policeUnit.floor = data.policePos.floor || 0;
+      syncTokenPosition('POLICE', false);
+    }
+    if (typeof data.thiefStunned === 'boolean') state.thiefUnit.stunned = data.thiefStunned;
+    if (typeof data.policeSkipTurn === 'boolean') state.policeUnit.skipTurn = data.policeSkipTurn;
+    if (typeof data.policePenalty === 'number') state.policeUnit.penalty = data.policePenalty;
+    if (typeof data.ratScared === 'boolean' && state.madDog.active) {
+      state.madDog.isScared = data.ratScared;
+      const dogHead = document.getElementById('maddog-head');
+      if (dogHead && dogHead.firstChild && data.ratScared) dogHead.firstChild.nodeValue = '🐀';
+    }
+    if (data.vfx) {
+      triggerVFX(data.vfx.type, data.vfx.text, data.vfx.r, data.vfx.c, false);
+    }
+    updateHUD();
+    if (emitRemote) syncCriticalEvent('BITE_OR_CATCH', data);
   }
 }
 
@@ -1559,7 +1596,14 @@ function handleClientReceivedData(payload) {
   } else if (payload.type === 'START_GAME') {
     applyRemoteStartGame(payload);
   } else if (payload.type === 'SYNC_STATE') {
+    if (net.isLocalAnimating) return;
     applyRemoteStateSync(payload.snapshot);
+  } else if (payload.type === 'CRITICAL_EVENT') {
+    applyCriticalEventState(payload.eventName, payload.data, false);
+  } else if (payload.type === 'REMOTE_SKILL') {
+    if (payload.senderRole !== net.role) {
+      triggerVFX('jewel', `⚡ ${payload.action.replace('SKILL_', '')}`, state.currentTeam === 'POLICE' ? state.policeUnit.r : state.thiefUnit.r, state.currentTeam === 'POLICE' ? state.policeUnit.c : state.thiefUnit.c, false);
+    }
   } else if (payload.type === 'QUIZ_SUBMITTED') {
     state.activeSubmittedQuiz = payload.question;
     document.getElementById('player-quiz-question').innerText = payload.question;
@@ -1607,12 +1651,6 @@ function buildStateSnapshot() {
     selectedMoveTarget,
     selectedRatTarget,
     selectedNpcTarget,
-    highlightedCells: Array.from(document.querySelectorAll('.tile.highlight')).map(el => ({
-      id: el.id,
-      dog: el.classList.contains('highlight-dog'),
-      cat: el.classList.contains('highlight-cat'),
-      house: el.classList.contains('highlight-house')
-    })),
     taserRangeIds: Array.from(document.querySelectorAll('.tile.taser-range')).map(el => el.id),
     taserTargetIds: Array.from(document.querySelectorAll('.tile.taser-target')).map(el => el.id),
     eventModal: {
@@ -1648,7 +1686,7 @@ function applyRemoteStartGame(payload) {
 }
 
 function applyRemoteStateSync(snap) {
-  if (!snap) return;
+  if (!snap || net.isLocalAnimating) return;
   const prevPhase = state.phase;
   const prevTeam = state.currentTeam;
   layout = snap.layout || layout;
@@ -1656,10 +1694,6 @@ function applyRemoteStateSync(snap) {
   const s = snap.state;
   if (!s) return;
 
-  const prevPolice = { r: state.policeUnit.r, c: state.policeUnit.c, floor: state.policeUnit.floor || 0 };
-  const prevThief = { r: state.thiefUnit.r, c: state.thiefUnit.c, floor: state.thiefUnit.floor || 0 };
-  const prevNpc = { r: state.policeNpc.r, c: state.policeNpc.c, floor: state.policeNpc.floor || 0 };
-  const prevDog = { r: state.madDog.r, c: state.madDog.c, floor: state.madDog.floor || 0 };
   const prevNpcActive = state.policeNpc.active;
   const prevDogActive = state.madDog.active;
 
@@ -1694,15 +1728,10 @@ function applyRemoteStateSync(snap) {
   const tHead = document.querySelector('#token-thief .char-head');
   if (tHead) tHead.innerText = state.thiefSkills.isDisguised ? '🌳' : '🐈';
 
-  const policeMoved = prevPolice.r !== state.policeUnit.r || prevPolice.c !== state.policeUnit.c || prevPolice.floor !== state.policeUnit.floor;
-  const thiefMoved = prevThief.r !== state.thiefUnit.r || prevThief.c !== state.thiefUnit.c || prevThief.floor !== state.thiefUnit.floor;
-  const npcMoved = prevNpc.r !== state.policeNpc.r || prevNpc.c !== state.policeNpc.c || prevNpc.floor !== state.policeNpc.floor;
-  const dogMoved = prevDog.r !== state.madDog.r || prevDog.c !== state.madDog.c || prevDog.floor !== state.madDog.floor;
-
-  syncTokenPosition('POLICE', policeMoved);
-  syncTokenPosition('THIEF', thiefMoved);
-  if (state.policeNpc.active) syncNpcPosition(npcMoved);
-  if (state.madDog.active) syncMadDogPosition(dogMoved);
+  syncTokenPosition('POLICE', false);
+  syncTokenPosition('THIEF', false);
+  if (state.policeNpc.active) syncNpcPosition(false);
+  if (state.madDog.active) syncMadDogPosition(false);
 
   reapplyVisualHighlightsOnCurrentFloor();
   clearTaserHighlights();
@@ -1825,13 +1854,6 @@ function removeCustomMapByName(mapName, fallbackSelected = 'downtown') {
   refreshMapSelectOptions(fallbackSelected);
   refreshEditorMapSelectOptions();
   return true;
-}
-
-function deleteSelectedCustomMap() {
-  const select = document.getElementById('map-theme-select');
-  if (!select || !select.value.startsWith('custom_')) return;
-  const mapName = select.value.replace('custom_', '');
-  removeCustomMapByName(mapName, 'downtown');
 }
 
 function updateDeleteMapBtn() {
@@ -2122,14 +2144,9 @@ function exportCustomMapJson() {
       `[${values.replace(/\s+/g, '')}]`
     );
 
-  const blob = new Blob(
-    [json],
-    { type: 'application/json;charset=utf-8' }
-  );
-
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const downloadAnchor = document.createElement('a');
-
   downloadAnchor.href = url;
   downloadAnchor.download = `${mapName}.json`;
   document.body.appendChild(downloadAnchor);
@@ -2284,6 +2301,7 @@ function initGame(fromRemote = false) {
   selectedNpcTarget = null;
   pendingRatControlResolve = null;
   pendingNpcControlResolve = null;
+  net.isLocalAnimating = false;
   if (postMoveCheckTimer) {
     clearTimeout(postMoveCheckTimer);
     postMoveCheckTimer = null;
@@ -2731,14 +2749,15 @@ function handleTimeOver() {
   if (autoTarget) {
     setMoveArrowTarget(autoTarget.r, autoTarget.c, autoTarget.floor || 0);
     if (net.role === '1P' || net.role === '2P') {
-      sendToHost({ type: 'PLAYER_ACTION', action: 'SELECT_TILE', r: autoTarget.r, c: autoTarget.c, floor: autoTarget.floor || 0 });
+      sendToHost({ type: 'SELECT_TILE', r: autoTarget.r, c: autoTarget.c, floor: autoTarget.floor || 0 });
       setTimeout(() => {
-        sendToHost({ type: 'PLAYER_ACTION', action: 'CONFIRM_MOVE' });
-      }, 150);
+        sendToHost({ type: 'CONFIRM_MOVE', r: autoTarget.r, c: autoTarget.c, floor: autoTarget.floor || 0 });
+        confirmSelectedMove();
+      }, 120);
     } else {
       document.getElementById('map-board').classList.remove('hide-buildings');
       triggerVFX('jewel', '자동이동', autoTarget.r, autoTarget.c);
-      setTimeout(() => executeMovement(autoTarget.r, autoTarget.c, autoTarget.floor || 0), 350);
+      setTimeout(() => executeMovement(autoTarget.r, autoTarget.c, autoTarget.floor || 0), 300);
     }
   } else {
     clearHighlights();
@@ -2749,17 +2768,12 @@ function handleTimeOver() {
       state.currentTeam === 'POLICE' ? state.policeUnit.r : state.thiefUnit.r,
       state.currentTeam === 'POLICE' ? state.policeUnit.c : state.thiefUnit.c
     );
-    setTimeout(() => checkWinAndTransition(), 1200);
+    setTimeout(() => checkWinAndTransition(), 1000);
   }
 }
 
-function canUseGroomingNow() {
-  return state.thiefLives > 0 && !state.groomingUsedThisTurn;
-}
-
-function canUseBiteNow() {
-  return !state.skillUsedThisTurn;
-}
+function canUseGroomingNow() { return state.thiefLives > 0 && !state.groomingUsedThisTurn; }
+function canUseBiteNow() { return !state.skillUsedThisTurn; }
 
 function hasAvailableSkillsForCurrentTeam() {
   if (state.currentTeam === 'POLICE') {
@@ -2847,6 +2861,7 @@ function useGrooming() {
 
   updateSkillsUI();
   triggerVFX('jewel', `🧶+${bonus}`, state.thiefUnit.r, state.thiefUnit.c);
+  syncCriticalEvent('SKILL_GROOMING', { bonus });
 
   finishSkillPhase();
 }
@@ -2910,15 +2925,12 @@ async function rollRatDice(maxStep = 2, isControlled = false) {
     let rollTimer = setInterval(() => {
       bubble.innerText = `🎲 ${Math.floor(Math.random() * displayMax) + 1}칸?`;
     }, 50);
-    await new Promise(resolve => setTimeout(() => { clearInterval(rollTimer); resolve(); }, 400));
+    await new Promise(resolve => setTimeout(() => { clearInterval(rollTimer); resolve(); }, 300));
   }
 
-  let steps;
-  if (isControlled) {
-    steps = pickWeightedStep(GAME_PROBABILITIES.ratControlledStepWeights);
-  } else {
-    steps = Math.floor(Math.random() * maxStep) + 1;
-  }
+  let steps = isControlled
+    ? pickWeightedStep(GAME_PROBABILITIES.ratControlledStepWeights)
+    : Math.floor(Math.random() * maxStep) + 1;
 
   if (bubble) {
     bubble.innerText = `⚡ ${steps}칸 확정!`;
@@ -2926,7 +2938,7 @@ async function rollRatDice(maxStep = 2, isControlled = false) {
     bubble.style.color = '#1e293b';
     bubble.style.borderColor = '#fde047';
   }
-  await new Promise(resolve => setTimeout(() => resolve(), 600));
+  await new Promise(resolve => setTimeout(() => resolve(), 400));
   if (bubble) {
     bubble.style.display = 'none';
     bubble.style.background = '#78350f';
@@ -3019,7 +3031,6 @@ async function startControlledRatTurn(onComplete) {
 
   reapplyVisualHighlightsOnCurrentFloor();
   updateHUD();
-  syncGameStateToPlayers();
 }
 
 async function useRatControl() {
@@ -3033,6 +3044,7 @@ async function useRatControl() {
   state.madDog.controlTurns = 2;
 
   triggerVFX('bite', '🕹️조종 (2회)', state.madDog.r, state.madDog.c);
+  syncCriticalEvent('SKILL_CONTROL', { controlCount: state.thiefSkills.controlCount });
 
   await startControlledRatTurn(() => {
     finishSkillPhase();
@@ -3048,8 +3060,8 @@ async function confirmControlledRatMove() {
 
   clearRatControlHighlights();
   state.phase = 'ANIMATING';
+  net.isLocalAnimating = true;
   updateHUD();
-  syncGameStateToPlayers();
 
   const bubble = document.getElementById('maddog-bubble');
   if (bubble) {
@@ -3067,8 +3079,7 @@ async function confirmControlledRatMove() {
       renderGameBoardFloor(stepFloor);
     }
     syncMadDogPosition(true);
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 220));
+    await new Promise(resolve => setTimeout(() => resolve(), 200));
   }
 
   if (bubble) bubble.style.display = 'none';
@@ -3077,7 +3088,7 @@ async function confirmControlledRatMove() {
   const isBuffed = syncRatRageState(true);
   state.madDog.controlTurns = Math.max(0, (state.madDog.controlTurns || 0) - 1);
   checkRatRangeBite(isBuffed, true);
-  syncGameStateToPlayers();
+  net.isLocalAnimating = false;
 
   if (doneCallback) {
     doneCallback();
@@ -3095,7 +3106,7 @@ async function rollPoliceNpcDice() {
     let rollTimer = setInterval(() => {
       indicator.innerText = `🎲 ${Math.floor(Math.random() * 6) + 1}칸?`;
     }, 50);
-    await new Promise(resolve => setTimeout(() => { clearInterval(rollTimer); resolve(); }, 400));
+    await new Promise(resolve => setTimeout(() => { clearInterval(rollTimer); resolve(); }, 300));
   }
 
   const steps = Math.floor(Math.random() * 6) + 1;
@@ -3104,7 +3115,7 @@ async function rollPoliceNpcDice() {
     indicator.style.background = '#ef4444';
     indicator.style.borderColor = '#fca5a5';
   }
-  await new Promise(resolve => setTimeout(() => resolve(), 600));
+  await new Promise(resolve => setTimeout(() => resolve(), 400));
   if (indicator) indicator.style.display = 'none';
   return steps;
 }
@@ -3190,7 +3201,6 @@ async function startControlledNpcTurn(onComplete) {
 
   reapplyVisualHighlightsOnCurrentFloor();
   updateHUD();
-  syncGameStateToPlayers();
 }
 
 async function useNpcSupport() {
@@ -3203,6 +3213,7 @@ async function useNpcSupport() {
   state.policeNpc.controlTurns = 2;
 
   triggerVFX('jewel', '지원 (2회)', state.policeNpc.r, state.policeNpc.c);
+  syncCriticalEvent('SKILL_SUPPORT', { supportCount: state.policeSkills.supportCount });
 
   await startControlledNpcTurn((arrested) => {
     if (!arrested) {
@@ -3220,8 +3231,8 @@ async function confirmControlledNpcMove() {
 
   clearNpcControlHighlights();
   state.phase = 'ANIMATING';
+  net.isLocalAnimating = true;
   updateHUD();
-  syncGameStateToPlayers();
 
   let arrested = false;
   for (let i = 1; i < target.path.length; i++) {
@@ -3234,8 +3245,7 @@ async function confirmControlledNpcMove() {
       renderGameBoardFloor(stepFloor);
     }
     syncNpcPosition(true);
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 220));
+    await new Promise(resolve => setTimeout(() => resolve(), 200));
   }
 
   state.policeNpc.controlTurns = Math.max(0, (state.policeNpc.controlTurns || 0) - 1);
@@ -3254,6 +3264,8 @@ async function confirmControlledNpcMove() {
   if (!arrested) {
     arrested = tryPoliceNpcAdjacentBite();
   }
+
+  net.isLocalAnimating = false;
 
   if (doneCallback) {
     doneCallback(arrested);
@@ -3275,6 +3287,7 @@ function useDisguise() {
 
   updateSkillsUI();
   triggerVFX('jewel', '위장!', state.thiefUnit.r, state.thiefUnit.c);
+  syncCriticalEvent('SKILL_DISGUISE', { disguiseCount: state.thiefSkills.disguiseCount });
 
   finishSkillPhase();
 }
@@ -3365,7 +3378,6 @@ function advanceTurnSequenceAfterStep() {
       state.currentTeam = null;
       state.phase = 'WAIT_QUIZ';
       updateHUD();
-      syncGameStateToPlayers();
       return;
     }
   } else if (winner === 'THIEF') {
@@ -3400,7 +3412,6 @@ function advanceTurnSequenceAfterStep() {
       state.currentTeam = null;
       state.phase = 'WAIT_QUIZ';
       updateHUD();
-      syncGameStateToPlayers();
       return;
     }
   }
@@ -3411,14 +3422,12 @@ function advanceTurnSequenceAfterStep() {
     state.skillUsedThisTurn = false;
     state.phase = 'WAIT_QUIZ';
     updateHUD();
-    syncGameStateToPlayers();
   }
 }
 
 async function runNpcDogThenRatSequence() {
   state.phase = 'ANIMATING';
   updateHUD();
-  syncGameStateToPlayers();
 
   let npcArrested = false;
   if (state.policeNpc.active) {
@@ -3428,9 +3437,7 @@ async function runNpcDogThenRatSequence() {
     checkWinAndTransition();
     return;
   }
-  if (npcArrested) {
-    return;
-  }
+  if (npcArrested) return;
 
   state.turnStage = 'RAT_TURN';
   if (state.madDog.active) {
@@ -3447,7 +3454,6 @@ async function runNpcDogThenRatSequence() {
 async function runRatSequence() {
   state.phase = 'ANIMATING';
   updateHUD();
-  syncGameStateToPlayers();
 
   if (state.madDog.active) {
     await moveMadDogNPC();
@@ -3463,7 +3469,6 @@ async function runRatSequence() {
 async function runRatThenNpcDogSequence() {
   state.phase = 'ANIMATING';
   updateHUD();
-  syncGameStateToPlayers();
 
   if (state.madDog.active) {
     await moveMadDogNPC();
@@ -3482,9 +3487,7 @@ async function runRatThenNpcDogSequence() {
     checkWinAndTransition();
     return;
   }
-  if (npcArrested) {
-    return;
-  }
+  if (npcArrested) return;
 
   advanceTurnSequenceAfterStep();
 }
@@ -3492,7 +3495,6 @@ async function runRatThenNpcDogSequence() {
 async function runNpcDogSequence() {
   state.phase = 'ANIMATING';
   updateHUD();
-  syncGameStateToPlayers();
 
   let npcArrested = false;
   if (state.policeNpc.active) {
@@ -3502,9 +3504,7 @@ async function runNpcDogSequence() {
     checkWinAndTransition();
     return;
   }
-  if (npcArrested) {
-    return;
-  }
+  if (npcArrested) return;
 
   advanceTurnSequenceAfterStep();
 }
@@ -3532,7 +3532,6 @@ function finishSkillPhase() {
     state.skillUsedThisTurn = false;
     state.phase = 'WAIT_QUIZ';
     updateHUD();
-    syncGameStateToPlayers();
   }
 }
 
@@ -3559,19 +3558,22 @@ function handleTileClick(r, c, floor = viewedFloor) {
         state.skillUsedThisTurn = true;
         clearTaserHighlights();
 
-        if (Math.random() < GAME_PROBABILITIES.dogTaser.ratScareChance) {
+        const scared = Math.random() < GAME_PROBABILITIES.dogTaser.ratScareChance;
+        if (scared) {
           dog.isScared = true;
           dog.rageTurns = 0;
           dog.controlTurns = 0;
-
           let dogHead = document.getElementById('maddog-head');
           if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐀';
-
           playSfx('bites');
           triggerVFX('stun', '😱', r, c);
         } else {
           triggerVFX('jewel', 'MISS!', r, c);
         }
+        syncCriticalEvent('BITE_OR_CATCH', {
+          ratScared: scared,
+          vfx: { type: scared ? 'stun' : 'jewel', text: scared ? '😱' : 'MISS!', r, c }
+        });
         finishSkillPhase();
         return;
       }
@@ -3594,16 +3596,15 @@ function handleTileClick(r, c, floor = viewedFloor) {
           triggerVFX('stun', '물림!', r, c);
           state.phase = 'ANIMATING';
           updateHUD();
-          syncGameStateToPlayers();
-          setTimeout(() => arrestThief(r, c), 450);
+          setTimeout(() => arrestThief(r, c), 350);
         } else {
           triggerVFX('jewel', 'MISS!', r, c);
+          syncCriticalEvent('BITE_OR_CATCH', {
+            vfx: { type: 'jewel', text: 'MISS!', r, c }
+          });
           state.phase = 'ANIMATING';
           updateHUD();
-          syncGameStateToPlayers();
-          setTimeout(() => {
-            finishSkillPhase();
-          }, 700);
+          setTimeout(() => finishSkillPhase(), 550);
         }
         return;
       }
@@ -3742,15 +3743,12 @@ function startRollDice(team, isWinnerTurn) {
 
     state.diceRolled = true;
     state.diceDisplayHtml = `💫 <span style="font-size:22px; vertical-align:middle; font-weight:bold;">이동불가</span>`;
-    state.diceDescHtml = isStunnedCat
-      ? `💫스턴상태!`
-      : `💫주사위를 굴리지 못함`;
+    state.diceDescHtml = isStunnedCat ? `💫스턴상태!` : `💫주사위를 굴리지 못함`;
 
     if (net.role === 'HOST') {
       modalDice.style.display = 'none';
       rollBtn.style.display = 'none';
       confBtn.style.display = 'block';
-      syncGameStateToPlayers();
       return;
     }
 
@@ -3764,8 +3762,6 @@ function startRollDice(team, isWinnerTurn) {
     const canAct = canCurrentUserControlTeam(team);
     rollBtn.disabled = !canAct;
     confBtn.disabled = !canAct;
-
-    syncGameStateToPlayers();
     return;
   }
 
@@ -3776,7 +3772,6 @@ function startRollDice(team, isWinnerTurn) {
     modalDice.style.display = 'none';
     rollBtn.style.display = 'block';
     confBtn.style.display = 'none';
-    syncGameStateToPlayers();
     return;
   }
 
@@ -3790,8 +3785,6 @@ function startRollDice(team, isWinnerTurn) {
   const canRoll = canCurrentUserControlTeam(team);
   rollBtn.disabled = !canRoll;
   confBtn.disabled = !canRoll;
-
-  syncGameStateToPlayers();
 }
 
 function rollDiceSequence() {
@@ -3816,12 +3809,10 @@ function rollDiceSequence() {
   let rolls = 0;
   let rollInterval = setInterval(() => {
     const tempFace = diceFaces[Math.floor(Math.random() * 6)];
-    if (!isHost) {
-      diceDisplay.innerText = tempFace;
-    }
+    if (!isHost) diceDisplay.innerText = tempFace;
     rolls++;
 
-    if (rolls > 11) {
+    if (rolls > 9) {
       clearInterval(rollInterval);
 
       const finalRoll = Math.floor(Math.random() * 6) + 1;
@@ -3845,7 +3836,6 @@ function rollDiceSequence() {
           confBtn.style.display = 'block';
           confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
         }
-        syncGameStateToPlayers();
         return;
       }
 
@@ -3865,7 +3855,6 @@ function rollDiceSequence() {
           confBtn.style.display = 'block';
           confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
         }
-        syncGameStateToPlayers();
         return;
       }
 
@@ -3917,9 +3906,8 @@ function rollDiceSequence() {
         confBtn.style.display = 'block';
         confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
       }
-      syncGameStateToPlayers();
     }
-  }, 60);
+  }, 50);
 }
 
 function confirmDice() {
@@ -3958,7 +3946,6 @@ function confirmDice() {
     startJuiceTimer();
   }
   updateHUD();
-  syncGameStateToPlayers();
 }
 
 function calcMovablePaths() {
@@ -4071,6 +4058,10 @@ function tryPoliceNpcAdjacentBite() {
       state.madDog.controlTurns = 0;
       playSfx('bites');
       triggerVFX('bite', '🐩 쥐 물기!', state.madDog.r, state.madDog.c);
+      syncCriticalEvent('BITE_OR_CATCH', {
+        ratScared: true,
+        vfx: { type: 'bite', text: '🐩 쥐 물기!', r: state.madDog.r, c: state.madDog.c }
+      });
     } else {
       triggerVFX('jewel', '🐩 쥐 MISS!', state.madDog.r, state.madDog.c);
     }
@@ -4089,6 +4080,7 @@ async function movePoliceNpc() {
     });
   }
 
+  net.isLocalAnimating = true;
   let steps = await rollPoliceNpcDice();
 
   for (let s = 0; s < steps; s++) {
@@ -4122,14 +4114,12 @@ async function movePoliceNpc() {
     npc.r = next.r;
     npc.c = next.c;
     npc.floor = next.floor;
-    if (viewedFloor === npc.floor) {
-      syncNpcPosition(true);
-    } else {
-      syncNpcPosition(false);
-    }
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 220));
+    if (viewedFloor === npc.floor) syncNpcPosition(true);
+    else syncNpcPosition(false);
+    await new Promise(resolve => setTimeout(() => resolve(), 200));
   }
+
+  net.isLocalAnimating = false;
 
   if ((npc.floor || 0) === (state.thiefUnit.floor || 0) && npc.r === state.thiefUnit.r && npc.c === state.thiefUnit.c) {
     if (state.thiefSkills.isDisguised) {
@@ -4169,47 +4159,68 @@ function checkRatRangeBite(isBuffed = false, isControlled = false) {
 
   if (chosenTarget === 'POLICE') {
     const roll = Math.random();
+    let vfxData = null;
 
     if (isControlled) {
       const missChance = isBuffed ? p.controlledPolice.missEnraged : p.controlledPolice.missNormal;
       const stunEnd = isBuffed ? p.controlledPolice.stunEndEnraged : p.controlledPolice.stunEndNormal;
 
       if (roll < missChance) {
-        triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
+        vfxData = { type: 'jewel', text: 'MISS!', r: state.policeUnit.r, c: state.policeUnit.c };
+        triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
       } else if (roll < stunEnd) {
         state.policeUnit.skipTurn = true;
         playSfx('bites');
-        triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
+        vfxData = { type: 'stun', text: 'STUN!', r: state.policeUnit.r, c: state.policeUnit.c };
+        triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
       } else {
         state.policeUnit.penalty = 1;
         playSfx('bites');
-        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
+        vfxData = { type: 'bite', text: '주사위 -1', r: state.policeUnit.r, c: state.policeUnit.c };
+        triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
       }
     } else {
       const hitChance = isBuffed ? p.normalPolice.hitEnraged : p.normalPolice.hitNormal;
       const stunChance = isBuffed ? p.normalPolice.stunEnraged : p.normalPolice.stunNormal;
 
       if (roll >= hitChance) {
-        triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
+        vfxData = { type: 'jewel', text: 'MISS!', r: state.policeUnit.r, c: state.policeUnit.c };
+        triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
       } else if (roll < stunChance) {
         state.policeUnit.skipTurn = true;
         playSfx('bites');
-        triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
+        vfxData = { type: 'stun', text: 'STUN!', r: state.policeUnit.r, c: state.policeUnit.c };
+        triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
       } else {
         state.policeUnit.penalty = 1;
         playSfx('bites');
-        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
+        vfxData = { type: 'bite', text: '주사위 -1', r: state.policeUnit.r, c: state.policeUnit.c };
+        triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
       }
     }
+
+    syncCriticalEvent('BITE_OR_CATCH', {
+      policeSkipTurn: state.policeUnit.skipTurn,
+      policePenalty: state.policeUnit.penalty,
+      vfx: vfxData
+    });
   } else if (chosenTarget === 'THIEF') {
     const catStunChance = isBuffed ? p.catStun.enraged : p.catStun.normal;
-    if (Math.random() < catStunChance) {
+    const hit = Math.random() < catStunChance;
+    let vfxData = null;
+    if (hit) {
       state.thiefUnit.stunned = true;
       playSfx('bites');
-      triggerVFX('stun', 'STUN!', state.thiefUnit.r, state.thiefUnit.c);
+      vfxData = { type: 'stun', text: 'STUN!', r: state.thiefUnit.r, c: state.thiefUnit.c };
+      triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
     } else {
-      triggerVFX('jewel', 'MISS!', state.thiefUnit.r, state.thiefUnit.c);
+      vfxData = { type: 'jewel', text: 'MISS!', r: state.thiefUnit.r, c: state.thiefUnit.c };
+      triggerVFX(vfxData.type, vfxData.text, vfxData.r, vfxData.c);
     }
+    syncCriticalEvent('BITE_OR_CATCH', {
+      thiefStunned: state.thiefUnit.stunned,
+      vfx: vfxData
+    });
   }
 }
 
@@ -4224,6 +4235,7 @@ async function moveMadDogNPC() {
     return;
   }
 
+  net.isLocalAnimating = true;
   const bubble = document.getElementById('maddog-bubble');
   if (dog.isScared && Math.random() < GAME_PROBABILITIES.ratCalmDownChance) {
     dog.isScared = false;
@@ -4277,8 +4289,7 @@ async function moveMadDogNPC() {
       renderGameBoardFloor(dog.floor);
     }
     syncMadDogPosition(true);
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 220));
+    await new Promise(resolve => setTimeout(() => resolve(), 200));
   }
 
   if (bubble) bubble.style.display = 'none';
@@ -4286,7 +4297,7 @@ async function moveMadDogNPC() {
 
   const finalBuffed = syncRatRageState(true);
   checkRatRangeBite(finalBuffed, false);
-  syncGameStateToPlayers();
+  net.isLocalAnimating = false;
 }
 
 async function executeMovement(r, c, floor = viewedFloor) {
@@ -4297,8 +4308,8 @@ async function executeMovement(r, c, floor = viewedFloor) {
   stopJuiceTimer();
   clearHighlights();
   state.phase = 'ANIMATING';
+  net.isLocalAnimating = true;
   updateHUD();
-  syncGameStateToPlayers();
 
   let path = targetCell.path;
   for (let i = 1; i < path.length; i++) {
@@ -4311,9 +4322,10 @@ async function executeMovement(r, c, floor = viewedFloor) {
       renderGameBoardFloor(stepFloor);
     }
     syncTokenPosition(state.currentTeam, true);
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 260));
+    await new Promise(resolve => setTimeout(() => resolve(), 220));
   }
+
+  net.isLocalAnimating = false;
 
   if (state.currentTeam === 'POLICE') {
     playSfx('dogs');
@@ -4369,6 +4381,7 @@ function getCarPath(sr, sc, er, ec) {
 }
 
 async function animatePoliceCarReturn(catchR, catchC) {
+  net.isLocalAnimating = true;
   state.policeUnit.floor = 0;
   if (viewedFloor !== 0) {
     renderGameBoardFloor(0);
@@ -4382,28 +4395,40 @@ async function animatePoliceCarReturn(catchR, catchC) {
     state.policeUnit.c = path[i].c;
     state.policeUnit.floor = 0;
     syncTokenPosition('POLICE', true);
-    syncGameStateToPlayers();
-    await new Promise(res => setTimeout(res, 140));
+    await new Promise(res => setTimeout(res, 120));
   }
   pHead.innerText = '🐕';
   pHead.style.fontSize = '28px';
-  setTimeout(checkWinAndTransition, 350);
+  net.isLocalAnimating = false;
+  syncCriticalEvent('BITE_OR_CATCH', {
+    thiefLives: state.thiefLives,
+    thiefPos: { ...state.thiefUnit },
+    policePos: { ...state.policeUnit }
+  });
+  setTimeout(checkWinAndTransition, 300);
 }
 
 function arrestThief(r, c) {
   state.thiefLives--;
   triggerVFX('catch', '🙀', r, c);
   updateHUD();
-  syncGameStateToPlayers();
   if (state.thiefLives > 0) {
     state.thiefUnit.r = 9;
     state.thiefUnit.c = 9;
     state.thiefUnit.floor = 0;
     syncTokenPosition('THIEF', false);
-    syncGameStateToPlayers();
-    setTimeout(() => animatePoliceCarReturn(r, c), 550);
+    syncCriticalEvent('BITE_OR_CATCH', {
+      thiefLives: state.thiefLives,
+      thiefPos: { ...state.thiefUnit },
+      vfx: { type: 'catch', text: '🙀', r, c }
+    });
+    setTimeout(() => animatePoliceCarReturn(r, c), 450);
   } else {
-    setTimeout(checkWinAndTransition, 550);
+    syncCriticalEvent('BITE_OR_CATCH', {
+      thiefLives: state.thiefLives,
+      vfx: { type: 'catch', text: '🙀', r, c }
+    });
+    setTimeout(checkWinAndTransition, 450);
   }
 }
 
@@ -4440,7 +4465,7 @@ function handlePostMoveEvents(r, c) {
   if ((state.policeUnit.floor || 0) === curFloor && state.policeUnit.r === state.thiefUnit.r && state.policeUnit.c === state.thiefUnit.c) {
     if (state.thiefSkills.isDisguised) {
       triggerVFX('jewel', 'MISS!', r, c);
-      setTimeout(checkWinAndTransition, 700);
+      setTimeout(checkWinAndTransition, 600);
       return;
     } else {
       arrestThief(state.policeUnit.r, state.policeUnit.c);
@@ -4452,25 +4477,37 @@ function handlePostMoveEvents(r, c) {
       b.hasJewel = false;
       state.jewelsFound++;
       triggerVFX('jewel', '+1 🍖', r, c);
-      actionDelay = 900;
+      actionDelay = 700;
 
-      if (state.jewelsFound === 1 && !state.madDog.active) {
+      const spawnRat = (state.jewelsFound === 1 && !state.madDog.active);
+      const spawnNpc = (state.jewelsFound === 2 && !state.policeNpc.active);
+      if (spawnRat) spawnMadDog();
+      if (spawnNpc) state.policeNpc.active = true;
+
+      syncCriticalEvent('MEAT_GAINED', {
+        jewelsFound: state.jewelsFound,
+        r,
+        c,
+        floor: curFloor,
+        spawnRat,
+        ratR: state.madDog.r,
+        ratC: state.madDog.c,
+        spawnNpc
+      });
+
+      if (spawnRat) {
         openedEventModal = true;
-        spawnMadDog();
-        syncGameStateToPlayers();
         setTimeout(() => {
           showEventModal("쥐 출현!", "골목길에 사나운 <b>쥐(🐁)</b>가 나타났다!", () => {});
-        }, 350);
+        }, 300);
       }
 
-      if (state.jewelsFound === 2 && !state.policeNpc.active) {
+      if (spawnNpc) {
         openedEventModal = true;
-        state.policeNpc.active = true;
         setTimeout(() => {
           spawnPoliceNpc();
-          syncGameStateToPlayers();
           showEventModal("📢 🐕소대 지원 요청", "🍖가 단 1개 남아 도시 전역에 비상령이 선포됩니다.<br>🐕기지에서 인공지능 <b>동료NPC (🐩)</b>가 출격해 추격 및 공격을 지원합니다!", () => {});
-        }, 400);
+        }, 350);
       }
     }
   }
@@ -4483,12 +4520,12 @@ function handlePostMoveEvents(r, c) {
       { title: "💨 빌딩숲 돌풍", text: "강력한 맞바람이 불어옵니다!<br><br><b>[효과] 다음 턴에는 주사위 결과와 관계없이 기동력이 무조건 3칸으로 제한 고정됩니다.</b>", action: () => { state.forceMoveFixed = 3; } }
     ];
     let rolledEvent = eventPool[Math.floor(Math.random() * eventPool.length)];
-    setTimeout(() => { showEventModal(`🚨 돌발상황: ${currentTeamName}`, rolledEvent.text, rolledEvent.action); }, actionDelay + 200);
+    setTimeout(() => { showEventModal(`🚨 돌발상황: ${currentTeamName}`, rolledEvent.text, rolledEvent.action); }, actionDelay + 150);
   } else if (!openedEventModal) {
     postMoveCheckTimer = setTimeout(() => {
       postMoveCheckTimer = null;
       checkWinAndTransition();
-    }, actionDelay + 200);
+    }, actionDelay + 150);
   }
 }
 
@@ -4522,7 +4559,6 @@ function startSkillWaitPhase() {
   state.phase = 'WAIT_SKILL';
   state.skillWaitTimeLeft = 5;
   updateHUD();
-  syncGameStateToPlayers();
 
   if (net.role === 'LOCAL') {
     runLocalSkillWaitTimer();
@@ -4566,7 +4602,6 @@ function checkWinAndTransition() {
     state.skillUsedThisTurn = false;
     state.phase = 'WAIT_QUIZ';
     updateHUD();
-    syncGameStateToPlayers();
   }
 }
 
