@@ -94,8 +94,8 @@ button.btn-confirm-move:active {
 .host-ctrl-bar {
   position: fixed; bottom: 15px; left: 50%; transform: translateX(-50%); z-index: 980;
   display: none; flex-direction: column; align-items: stretch; gap: 8px;
-  background: rgba(15, 23, 42, 0.92); color: #fff; padding: 8px; border-radius: 16px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.15);
+  background: transparent; color: #fff; padding: 4px; border-radius: 16px;
+  box-shadow: none; border: none;
   min-width: 245px; max-width: 96vw; box-sizing: border-box;
 }
 .host-ctrl-bar button,
@@ -332,7 +332,7 @@ button.btn-confirm-move:active {
 .iso-building .wall-left .door { transform: translateX(-50%) skewY(21deg); }
 .iso-building .wall-right .door { transform: translateX(-50%) skewY(-21deg); }
 
-.unit-token { position: absolute; width: 64px; height: 32px; pointer-events: none; transition: left 0.5s ease-in-out, top 0.5s ease-in-out; }
+.unit-token { position: absolute; width: 64px; height: 32px; pointer-events: none; transition: left 0.24s ease-out, top 0.24s ease-out; }
 .token-shadow { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); width: 22px; height: 8px; background: rgba(0,0,0,0.22); border-radius: 50%; filter: blur(1.5px); }
 .char-sprite { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 
@@ -390,7 +390,7 @@ button.btn-confirm-move:active {
   0%, 100% { transform: translateX(-50%) translateY(0) scaleY(1); }
   50% { transform: translateX(-50%) translateY(-14px) scaleY(1.06); }
 }
-.unit-hop-active { animation: hop-move 0.5s ease-in-out; }
+.unit-hop-active { animation: hop-move 0.24s ease-out; }
 
 @keyframes iso-blink { from { filter: brightness(1); } to { filter: brightness(1.15); } }
 .tile.highlight .tile-floor-inner { background-color: var(--highlight) !important; animation: iso-blink 0.6s infinite alternate; }
@@ -1705,15 +1705,18 @@ function applyRemoteStateSync(snap) {
   if (state.madDog.active) syncMadDogPosition(dogMoved);
 
   reapplyVisualHighlightsOnCurrentFloor();
+  clearTaserHighlights();
 
-  (snap.taserRangeIds || []).forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.add('taser-range');
-  });
-  (snap.taserTargetIds || []).forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.add('taser-target');
-  });
+  if (state.phase === 'TASER_TARGETING') {
+    (snap.taserRangeIds || []).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('taser-range');
+    });
+    (snap.taserTargetIds || []).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('taser-target');
+    });
+  }
 
   const boardEl = document.getElementById('map-board');
   if (boardEl) {
@@ -3065,7 +3068,7 @@ async function confirmControlledRatMove() {
     }
     syncMadDogPosition(true);
     syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 300));
+    await new Promise(resolve => setTimeout(() => resolve(), 220));
   }
 
   if (bubble) bubble.style.display = 'none';
@@ -3232,7 +3235,7 @@ async function confirmControlledNpcMove() {
     }
     syncNpcPosition(true);
     syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 300));
+    await new Promise(resolve => setTimeout(() => resolve(), 220));
   }
 
   state.policeNpc.controlTurns = Math.max(0, (state.policeNpc.controlTurns || 0) - 1);
@@ -3592,7 +3595,7 @@ function handleTileClick(r, c, floor = viewedFloor) {
           state.phase = 'ANIMATING';
           updateHUD();
           syncGameStateToPlayers();
-          setTimeout(() => arrestThief(r, c), 600);
+          setTimeout(() => arrestThief(r, c), 450);
         } else {
           triggerVFX('jewel', 'MISS!', r, c);
           state.phase = 'ANIMATING';
@@ -3600,7 +3603,7 @@ function handleTileClick(r, c, floor = viewedFloor) {
           syncGameStateToPlayers();
           setTimeout(() => {
             finishSkillPhase();
-          }, 1000);
+          }, 700);
         }
         return;
       }
@@ -4125,7 +4128,7 @@ async function movePoliceNpc() {
       syncNpcPosition(false);
     }
     syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 350));
+    await new Promise(resolve => setTimeout(() => resolve(), 220));
   }
 
   if ((npc.floor || 0) === (state.thiefUnit.floor || 0) && npc.r === state.thiefUnit.r && npc.c === state.thiefUnit.c) {
@@ -4275,7 +4278,7 @@ async function moveMadDogNPC() {
     }
     syncMadDogPosition(true);
     syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 300));
+    await new Promise(resolve => setTimeout(() => resolve(), 220));
   }
 
   if (bubble) bubble.style.display = 'none';
@@ -4309,7 +4312,7 @@ async function executeMovement(r, c, floor = viewedFloor) {
     }
     syncTokenPosition(state.currentTeam, true);
     syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 550));
+    await new Promise(resolve => setTimeout(() => resolve(), 260));
   }
 
   if (state.currentTeam === 'POLICE') {
@@ -4380,11 +4383,11 @@ async function animatePoliceCarReturn(catchR, catchC) {
     state.policeUnit.floor = 0;
     syncTokenPosition('POLICE', true);
     syncGameStateToPlayers();
-    await new Promise(res => setTimeout(res, 200));
+    await new Promise(res => setTimeout(res, 140));
   }
   pHead.innerText = '🐕';
   pHead.style.fontSize = '28px';
-  setTimeout(checkWinAndTransition, 500);
+  setTimeout(checkWinAndTransition, 350);
 }
 
 function arrestThief(r, c) {
@@ -4398,9 +4401,9 @@ function arrestThief(r, c) {
     state.thiefUnit.floor = 0;
     syncTokenPosition('THIEF', false);
     syncGameStateToPlayers();
-    setTimeout(() => animatePoliceCarReturn(r, c), 800);
+    setTimeout(() => animatePoliceCarReturn(r, c), 550);
   } else {
-    setTimeout(checkWinAndTransition, 800);
+    setTimeout(checkWinAndTransition, 550);
   }
 }
 
@@ -4437,7 +4440,7 @@ function handlePostMoveEvents(r, c) {
   if ((state.policeUnit.floor || 0) === curFloor && state.policeUnit.r === state.thiefUnit.r && state.policeUnit.c === state.thiefUnit.c) {
     if (state.thiefSkills.isDisguised) {
       triggerVFX('jewel', 'MISS!', r, c);
-      setTimeout(checkWinAndTransition, 1000);
+      setTimeout(checkWinAndTransition, 700);
       return;
     } else {
       arrestThief(state.policeUnit.r, state.policeUnit.c);
@@ -4449,7 +4452,7 @@ function handlePostMoveEvents(r, c) {
       b.hasJewel = false;
       state.jewelsFound++;
       triggerVFX('jewel', '+1 🍖', r, c);
-      actionDelay = 1500;
+      actionDelay = 900;
 
       if (state.jewelsFound === 1 && !state.madDog.active) {
         openedEventModal = true;
@@ -4457,7 +4460,7 @@ function handlePostMoveEvents(r, c) {
         syncGameStateToPlayers();
         setTimeout(() => {
           showEventModal("쥐 출현!", "골목길에 사나운 <b>쥐(🐁)</b>가 나타났다!", () => {});
-        }, 500);
+        }, 350);
       }
 
       if (state.jewelsFound === 2 && !state.policeNpc.active) {
@@ -4467,7 +4470,7 @@ function handlePostMoveEvents(r, c) {
           spawnPoliceNpc();
           syncGameStateToPlayers();
           showEventModal("📢 🐕소대 지원 요청", "🍖가 단 1개 남아 도시 전역에 비상령이 선포됩니다.<br>🐕기지에서 인공지능 <b>동료NPC (🐩)</b>가 출격해 추격 및 공격을 지원합니다!", () => {});
-        }, 600);
+        }, 400);
       }
     }
   }
@@ -4480,12 +4483,12 @@ function handlePostMoveEvents(r, c) {
       { title: "💨 빌딩숲 돌풍", text: "강력한 맞바람이 불어옵니다!<br><br><b>[효과] 다음 턴에는 주사위 결과와 관계없이 기동력이 무조건 3칸으로 제한 고정됩니다.</b>", action: () => { state.forceMoveFixed = 3; } }
     ];
     let rolledEvent = eventPool[Math.floor(Math.random() * eventPool.length)];
-    setTimeout(() => { showEventModal(`🚨 돌발상황: ${currentTeamName}`, rolledEvent.text, rolledEvent.action); }, actionDelay + 300);
+    setTimeout(() => { showEventModal(`🚨 돌발상황: ${currentTeamName}`, rolledEvent.text, rolledEvent.action); }, actionDelay + 200);
   } else if (!openedEventModal) {
     postMoveCheckTimer = setTimeout(() => {
       postMoveCheckTimer = null;
       checkWinAndTransition();
-    }, actionDelay + 300);
+    }, actionDelay + 200);
   }
 }
 
