@@ -771,12 +771,35 @@ function clearAllNetListeners() {
 }
 
 let clientDiceSpinTimer = null;
+let syncedDiceSpinTimer = null;
 
-function startLocalDiceSpin(maxSteps = 6) {
+function stopLocalDiceSpin() {
+  if (clientDiceSpinTimer) {
+    clearInterval(clientDiceSpinTimer);
+    clientDiceSpinTimer = null;
+  }
+  if (syncedDiceSpinTimer) {
+    clearInterval(syncedDiceSpinTimer);
+    syncedDiceSpinTimer = null;
+  }
+  net.localDiceRolling = false;
+  const diceDisplay = document.getElementById('dice-display');
+  if (diceDisplay) diceDisplay.classList.remove('dice-anim');
+}
+
+// 1P, 2P 모두 똑같은 프레임 순서와 타이밍으로 주사위 회전 모션 재생
+function playSyncedDiceSpin(frames = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4], finalResultHtml = null, finalDescHtml = null, onDone = null) {
+  stopLocalDiceSpin();
+
+  const diceFaces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const diceDisplay = document.getElementById('dice-display');
   const rollBtn = document.getElementById('btn-dice-roll');
+  const confBtn = document.getElementById('btn-dice-confirm');
+  const diceDesc = document.getElementById('dice-desc');
+
   net.localDiceRolling = true;
   if (rollBtn) rollBtn.style.display = 'none';
+  if (confBtn) confBtn.style.display = 'none';
 
   if (diceDisplay) {
     diceDisplay.classList.remove('dice-anim');
@@ -784,23 +807,34 @@ function startLocalDiceSpin(maxSteps = 6) {
     diceDisplay.classList.add('dice-anim');
   }
 
-  const diceFaces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-  if (clientDiceSpinTimer) clearInterval(clientDiceSpinTimer);
-  clientDiceSpinTimer = setInterval(() => {
-    if (diceDisplay) {
-      diceDisplay.innerText = diceFaces[Math.floor(Math.random() * Math.min(6, maxSteps))];
+  let idx = 0;
+  syncedDiceSpinTimer = setInterval(() => {
+    if (diceDisplay && idx < frames.length) {
+      const faceIdx = Math.max(0, Math.min(5, (frames[idx] || 1) - 1));
+      diceDisplay.innerText = diceFaces[faceIdx];
+    }
+    idx++;
+
+    if (idx >= frames.length) {
+      clearInterval(syncedDiceSpinTimer);
+      syncedDiceSpinTimer = null;
+      net.localDiceRolling = false;
+      state.diceRolled = true;
+
+      if (diceDisplay) {
+        diceDisplay.classList.remove('dice-anim');
+        if (finalResultHtml) diceDisplay.innerHTML = finalResultHtml;
+      }
+      if (diceDesc && finalDescHtml) {
+        diceDesc.innerHTML = finalDescHtml;
+      }
+      if (confBtn && net.role !== 'HOST') {
+        confBtn.style.display = 'block';
+        confBtn.disabled = !canCurrentUserControlTeam(state.diceTemp.team || state.currentTeam);
+      }
+      if (typeof onDone === 'function') onDone();
     }
   }, 55);
-}
-
-function stopLocalDiceSpin() {
-  if (clientDiceSpinTimer) {
-    clearInterval(clientDiceSpinTimer);
-    clientDiceSpinTimer = null;
-  }
-  net.localDiceRolling = false;
-  const diceDisplay = document.getElementById('dice-display');
-  if (diceDisplay) diceDisplay.classList.remove('dice-anim');
 }
 
 function selectNetRole(role) {
@@ -1119,7 +1153,6 @@ let undergroundLayout = [];
 let viewedFloor = 0;
 let juiceTimerInterval = null;
 let skillWaitInterval = null;
-let localSkillWaitInterval = null;
 let postMoveCheckTimer = null;
 let boardScale = 1.0;
 let selectedMoveTarget = null;
@@ -1424,6 +1457,7 @@ function canCurrentUserControlTeam(team) {
   return false;
 }
 
+// 1. 행동은 로컬에서 즉시 처리하되, 주사위·선택 타일·이동 확정은 동기화
 function requestAction(actionType, extra = null) {
   if (net.role === 'HOST') return;
 
@@ -1439,7 +1473,6 @@ function requestAction(actionType, extra = null) {
       if (!canCurrentUserControlTeam(targetTeam)) return;
       const rollBtn = document.getElementById('btn-dice-roll');
       if (rollBtn) rollBtn.disabled = true;
-      startLocalDiceSpin(6);
       rollDiceSequence();
       return;
     }
@@ -1465,7 +1498,6 @@ function requestAction(actionType, extra = null) {
         (state.phase === 'NPC_CONTROL_TARGETING' && net.role === '1P');
       if (!canConfirm) return;
       stopJuiceTimer();
-      stopLocalSkillWaitTimer();
       const chosen = selectedMoveTarget || selectedRatTarget || selectedNpcTarget;
       if (chosen) {
         syncEventEverywhere({ type: 'CONFIRM_MOVE', r: chosen.r, c: chosen.c, floor: chosen.floor || 0 });
@@ -1475,7 +1507,6 @@ function requestAction(actionType, extra = null) {
     }
     if (actionType.startsWith('SKILL_')) {
       if (!canCurrentUserControlTeam(state.currentTeam)) return;
-      stopLocalSkillWaitTimer();
       executeAuthorizedAction(net.role, actionType);
       sendToHost({ type: 'PLAYER_ACTION', action: actionType });
       return;
@@ -1524,6 +1555,15 @@ function handleHostReceivedData(senderRole, payload) {
     return;
   }
 
+  if (payload.type === 'DICE_SPIN_START') {
+    state.movePoints = payload.movePoints;
+    state.diceRolled = true;
+    state.diceDisplayHtml = payload.diceDisplayHtml;
+    state.diceDescHtml = payload.diceDescHtml;
+    broadcastToPlayers(payload);
+    return;
+  }
+
   if (payload.type === 'DICE_ROLLED') {
     state.movePoints = payload.movePoints;
     state.diceRolled = true;
@@ -1531,25 +1571,6 @@ function handleHostReceivedData(senderRole, payload) {
     state.diceDescHtml = payload.diceDescHtml;
     broadcastToPlayers(payload);
     syncGameStateToPlayers();
-    return;
-  }
-
-  if (payload.type === 'TIMER_COMPLETED') {
-    if (payload.timerKind === 'MOVE') {
-      stopJuiceTimer();
-      const autoTarget = selectedMoveTarget || state.movableCells[0];
-      if (autoTarget && state.phase === 'MOVE') {
-        executeMovement(autoTarget.r, autoTarget.c, autoTarget.floor || 0);
-      } else {
-        syncGameStateToPlayers();
-      }
-    } else if (payload.timerKind === 'SKILL') {
-      stopLocalSkillWaitTimer();
-      if (state.phase === 'WAIT_SKILL') {
-        finishSkillPhase();
-      }
-      syncGameStateToPlayers();
-    }
     return;
   }
 
@@ -1669,7 +1690,17 @@ function handleClientReceivedData(payload) {
   if (!payload || !payload.type) return;
   if (payload.type === 'SELECT_TILE' || payload.type === 'CONFIRM_MOVE') {
     setMoveArrowTarget(payload.r, payload.c, payload.floor || 0);
+  } else if (payload.type === 'DICE_SPIN_START') {
+    state.movePoints = payload.movePoints;
+    state.diceDisplayHtml = payload.diceDisplayHtml;
+    state.diceDescHtml = payload.diceDescHtml;
+    if (net.role !== 'HOST' && !net.localDiceRolling) {
+      document.getElementById('modal-dice').style.display = 'flex';
+      document.getElementById('dice-title').innerHTML = state.diceTitleHtml;
+      playSyncedDiceSpin(payload.frames, state.diceDisplayHtml, state.diceDescHtml);
+    }
   } else if (payload.type === 'DICE_ROLLED') {
+    if (syncedDiceSpinTimer) return;
     stopLocalDiceSpin();
     state.movePoints = payload.movePoints;
     state.diceRolled = true;
@@ -1785,8 +1816,6 @@ function applyRemoteStartGame(payload) {
 
 function applyRemoteStateSync(snap) {
   if (!snap || net.isLocalAnimating) return;
-  const prevPhase = state.phase;
-  const prevTeam = state.currentTeam;
   layout = snap.layout || layout;
   if (snap.undergroundLayout) undergroundLayout = snap.undergroundLayout;
   const s = snap.state;
@@ -1877,7 +1906,7 @@ function applyRemoteStateSync(snap) {
       const rollBtn = document.getElementById('btn-dice-roll');
       const confBtn = document.getElementById('btn-dice-confirm');
 
-      if (state.diceRolled && dm.showConfirm) {
+      if (state.diceRolled && dm.showConfirm && !syncedDiceSpinTimer) {
         stopLocalDiceSpin();
         document.getElementById('dice-display').innerHTML = dm.diceHtml;
         document.getElementById('dice-desc').innerHTML = dm.desc;
@@ -1896,24 +1925,6 @@ function applyRemoteStateSync(snap) {
       stopLocalDiceSpin();
       diceModalEl.style.display = 'none';
     }
-  }
-
-  // 모두가 각자 로컬에서 10초 이동 타이머 및 턴종료(5초) 타이머를 돌림
-  if (state.phase === 'MOVE') {
-    stopLocalSkillWaitTimer();
-    if (prevPhase !== 'MOVE' || prevTeam !== state.currentTeam || !juiceTimerInterval) {
-      startJuiceTimer();
-    }
-  } else {
-    stopJuiceTimer();
-  }
-
-  if (state.phase === 'WAIT_SKILL') {
-    if (prevPhase !== 'WAIT_SKILL' || prevTeam !== state.currentTeam || !localSkillWaitInterval) {
-      runLocalSkillWaitTimer();
-    }
-  } else if (state.phase !== 'TASER_TARGETING') {
-    stopLocalSkillWaitTimer();
   }
 
   updateHUD();
@@ -2410,7 +2421,6 @@ function initGame(fromRemote = false) {
     clearInterval(skillWaitInterval);
     skillWaitInterval = null;
   }
-  stopLocalSkillWaitTimer();
 
   state = {
     phase: 'WAIT_QUIZ', skillWaitActive: false, skillWaitTimeLeft: 5, skillUsedThisTurn: false, groomingUsedThisTurn: false, jewelsFound: 0,
@@ -2727,15 +2737,11 @@ function updateHUD() {
   if (btn) btn.classList.toggle('quiz-ready-glow', isQuizReadyToSubmit && net.role === 'LOCAL');
   if (hostQuizBtn) hostQuizBtn.classList.toggle('quiz-ready-glow', isQuizReadyToSubmit && net.role === 'HOST');
 
-  const showLocalSkillCountdown = state.phase === 'WAIT_SKILL' && localSkillWaitInterval;
-
   if (state.phase === 'WAIT_QUIZ') {
     msg.innerText = (net.role === 'HOST') ? "퀴즈 ➡️ 정답자" : "퀴즈 제출 중..";
     if (btn) btn.disabled = (net.role === 'HOST');
   } else if (state.phase === 'WAIT_SKILL') {
-    if (!showLocalSkillCountdown) {
-      msg.innerText = (net.role === 'HOST') ? "스킬 대기 중.." : (isMyActiveTurn() ? "스킬 선택 중.." : "Wait");
-    }
+    msg.innerText = (net.role === 'HOST') ? "스킬 대기 중.." : (isMyActiveTurn() ? "스킬 선택 중.." : "Wait");
     if (btn) btn.disabled = true;
   } else if (state.phase === 'RAT_CONTROL_TARGETING') {
     msg.innerText = "🐁 위치 선택 → [🐁 이동]";
@@ -2759,7 +2765,6 @@ function updateHUD() {
   updateMoveConfirmButton();
 }
 
-// 모두 각자 로컬에서 10초 이동 타이머 진행 -> 완료 시점 동기화
 function startJuiceTimer() {
   stopJuiceTimer();
   if (state.phase !== 'MOVE') return;
@@ -2796,12 +2801,8 @@ function startJuiceTimer() {
       stopJuiceTimer();
       if (net.role === 'LOCAL') {
         handleTimeOver();
-      } else if (net.role === '1P' || net.role === '2P') {
-        if (isMyActiveTurn()) {
-          handleTimeOver();
-        } else {
-          sendToHost({ type: 'TIMER_COMPLETED', timerKind: 'MOVE', role: net.role });
-        }
+      } else if ((net.role === '1P' || net.role === '2P') && isMyActiveTurn()) {
+        handleTimeOver();
       } else if (net.role === 'HOST') {
         const autoTarget = selectedMoveTarget || state.movableCells[0];
         if (autoTarget) {
@@ -2820,50 +2821,6 @@ function stopJuiceTimer() {
   const hostTimerEl = document.getElementById('host-player-timer');
   if (hostTimerEl) hostTimerEl.style.display = 'none';
   document.body.style.backgroundColor = 'var(--bg)';
-}
-
-function stopLocalSkillWaitTimer() {
-  if (localSkillWaitInterval) {
-    clearInterval(localSkillWaitInterval);
-    localSkillWaitInterval = null;
-  }
-}
-
-// 모두가 각자 로컬에서 턴종료(○○초) 카운트다운 진행 -> 완료 시점 동기화
-function runLocalSkillWaitTimer() {
-  stopLocalSkillWaitTimer();
-  if (state.phase !== 'WAIT_SKILL') return;
-
-  let left = 5;
-  const msg = document.getElementById('sys-msg');
-  if (msg && net.role !== 'HOST') msg.innerText = `턴종료(${left}초)`;
-
-  localSkillWaitInterval = setInterval(() => {
-    if (state.phase !== 'WAIT_SKILL') {
-      stopLocalSkillWaitTimer();
-      return;
-    }
-    left--;
-    if (msg && state.phase === 'WAIT_SKILL' && net.role !== 'HOST') {
-      msg.innerText = `턴종료(${Math.max(0, left)}초)`;
-    }
-    if (left <= 0) {
-      stopLocalSkillWaitTimer();
-      if (net.role === 'LOCAL') {
-        finishSkillPhase();
-      } else if (net.role === '1P' || net.role === '2P') {
-        if (isMyActiveTurn()) {
-          finishSkillPhase();
-          sendToHost({ type: 'TIMER_COMPLETED', timerKind: 'SKILL', role: net.role });
-        } else {
-          sendToHost({ type: 'TIMER_COMPLETED', timerKind: 'SKILL', role: net.role });
-        }
-      } else if (net.role === 'HOST') {
-        finishSkillPhase();
-        syncGameStateToPlayers();
-      }
-    }
-  }, 1000);
 }
 
 function handleTimeOver() {
@@ -2973,7 +2930,6 @@ function updateSkillsUI() {
 
 function useGrooming() {
   if (state.phase !== 'WAIT_SKILL' || state.currentTeam !== 'THIEF' || !canUseGroomingNow()) return;
-  stopLocalSkillWaitTimer();
 
   state.groomingUsedThisTurn = true;
   state.skillUsedThisTurn = true;
@@ -2991,7 +2947,6 @@ function useGrooming() {
 
 function useTaser() {
   if (state.phase !== 'WAIT_SKILL' || state.currentTeam !== 'POLICE' || !canUseBiteNow()) return;
-  stopLocalSkillWaitTimer();
   state.phase = 'TASER_TARGETING';
   clearMoveArrowTarget();
   clearTaserHighlights();
@@ -3127,7 +3082,6 @@ async function startControlledRatTurn(onComplete) {
     clearInterval(skillWaitInterval);
     skillWaitInterval = null;
   }
-  stopLocalSkillWaitTimer();
   state.skillWaitActive = false;
 
   const isBuffed = syncRatRageState(false);
@@ -3159,7 +3113,6 @@ async function startControlledRatTurn(onComplete) {
 async function useRatControl() {
   const currentCount = state.thiefSkills.controlCount || 0;
   if (state.phase !== 'WAIT_SKILL' || state.skillUsedThisTurn || !state.madDog.active || currentCount >= 2) return;
-  stopLocalSkillWaitTimer();
 
   state.thiefSkills.controlCount = currentCount + 1;
   state.skillUsedThisTurn = true;
@@ -3299,7 +3252,6 @@ async function startControlledNpcTurn(onComplete) {
     clearInterval(skillWaitInterval);
     skillWaitInterval = null;
   }
-  stopLocalSkillWaitTimer();
   state.skillWaitActive = false;
 
   const rolledSteps = await rollPoliceNpcDice();
@@ -3329,7 +3281,6 @@ async function startControlledNpcTurn(onComplete) {
 async function useNpcSupport() {
   const currentCount = state.policeSkills.supportCount || 0;
   if (state.phase !== 'WAIT_SKILL' || state.skillUsedThisTurn || !state.policeNpc.active || currentCount >= 2) return;
-  stopLocalSkillWaitTimer();
 
   state.policeSkills.supportCount = currentCount + 1;
   state.skillUsedThisTurn = true;
@@ -3399,7 +3350,6 @@ async function confirmControlledNpcMove() {
 
 function useDisguise() {
   if (state.phase !== 'WAIT_SKILL' || state.skillUsedThisTurn || state.thiefSkills.disguiseCount >= 2) return;
-  stopLocalSkillWaitTimer();
 
   state.thiefSkills.disguiseCount++;
   state.skillUsedThisTurn = true;
@@ -3644,7 +3594,6 @@ function finishSkillPhase() {
     clearInterval(skillWaitInterval);
     skillWaitInterval = null;
   }
-  stopLocalSkillWaitTimer();
   state.skillWaitActive = false;
   if (state.phase === 'TASER_TARGETING') clearTaserHighlights();
   if (state.phase === 'RAT_CONTROL_TARGETING') clearRatControlHighlights();
@@ -3922,117 +3871,107 @@ function startRollDice(team, isWinnerTurn) {
   confBtn.disabled = !canRoll;
 }
 
-// 각자 로컬에서 주사위 모션 재생 후 결과 동기화
-function rollDiceSequence() {
-  if (state.diceRolled) return;
-  state.diceRolled = true;
+function computeDiceRollOutcome(finalRoll) {
+  const diceFaces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  const activeTeam = state.diceTemp.team || state.currentTeam;
+  let currentPlayer = activeTeam === 'POLICE' ? state.policeUnit : state.thiefUnit;
+  let quizBonus = (state.quizBonusTeam === activeTeam) ? (state.quizBonus || 0) : 0;
+  let groomingBonus = (activeTeam === 'THIEF' && (currentPlayer.groomingBonus || 0) > 0) ? currentPlayer.groomingBonus : 0;
 
-  const isHost = net.role === 'HOST';
-  const rollBtn = document.getElementById('btn-dice-roll');
-  const confBtn = document.getElementById('btn-dice-confirm');
-  const diceDisplay = document.getElementById('dice-display');
-  const diceDesc = document.getElementById('dice-desc');
+  let movePoints = 0;
+  let displayHtml = '';
 
-  net.localDiceRolling = true;
-  if (!isHost) {
-    rollBtn.style.display = 'none';
-    diceDisplay.classList.remove('dice-anim');
-    void diceDisplay.offsetWidth;
-    diceDisplay.classList.add('dice-anim');
+  if (activeTeam === 'THIEF' && currentPlayer.stunned) {
+    currentPlayer.stunned = false;
+    currentPlayer.groomingBonus = 0;
+    movePoints = 0;
+    displayHtml = `⚡ <span style="font-size:22px; vertical-align:middle; font-weight:bold;">💫</span>`;
+    state.quizBonus = 0;
+    state.thiefModifier = 0;
+  } else if (currentPlayer.skipTurn) {
+    currentPlayer.skipTurn = false;
+    if (activeTeam === 'THIEF') currentPlayer.groomingBonus = 0;
+    movePoints = 0;
+    displayHtml = `💫<span style="font-size:22px; vertical-align:middle; font-weight:bold;">이동불가</span>`;
+    state.quizBonus = 0;
+    if (activeTeam === 'POLICE') state.policeModifier = 0;
+    else state.thiefModifier = 0;
+  } else if (state.forceMoveFixed !== null) {
+    movePoints = state.forceMoveFixed;
+    displayHtml = `${diceFaces[finalRoll - 1]} <span style="font-size:24px; vertical-align:middle; font-weight:bold;">(고정 효과로 ${movePoints}칸)</span>`;
+    state.forceMoveFixed = null;
+    state.quizBonus = 0;
+    if (activeTeam === 'THIEF') currentPlayer.groomingBonus = 0;
+  } else {
+    let mod = activeTeam === 'POLICE' ? state.policeModifier : state.thiefModifier;
+    let thiefLastStandBuff = (activeTeam === 'THIEF' && state.thiefLives === 1) ? 1 : 0;
+    let penaltyVal = currentPlayer.penalty > 0 ? 1 : 0;
+
+    movePoints = Math.max(1, finalRoll + mod + thiefLastStandBuff - penaltyVal + quizBonus + groomingBonus);
+
+    let modText = "";
+    if (mod > 0) modText += ` +${mod}`;
+    if (mod < 0) modText += ` ${mod}`;
+    if (thiefLastStandBuff > 0) modText += ` [🔥라스트 +1]`;
+    if (penaltyVal > 0) modText += ` [🐁페널티 -1]`;
+    if (quizBonus > 0) modText += ` [⚡+${quizBonus}]`;
+    if (groomingBonus > 0) modText += ` [🧶+${groomingBonus}]`;
+
+    displayHtml = `${diceFaces[finalRoll - 1]} <span style="font-size:24px; vertical-align:middle; font-weight:bold;">(${finalRoll}칸 → 총 ${movePoints}칸${modText})</span>`;
+
+    if (currentPlayer.penalty > 0) currentPlayer.penalty = 0;
+    if (activeTeam === 'THIEF') currentPlayer.groomingBonus = 0;
+    if (state.quizBonusTeam === activeTeam) {
+      state.quizBonus = 0;
+      state.quizBonusTeam = null;
+    }
   }
 
-  const diceFaces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  if (activeTeam === 'POLICE') state.policeModifier = 0;
+  else state.thiefModifier = 0;
 
-  let rolls = 0;
-  let rollInterval = setInterval(() => {
-    const tempFace = diceFaces[Math.floor(Math.random() * 6)];
-    if (!isHost) diceDisplay.innerText = tempFace;
-    rolls++;
+  const descHtml = state.diceTemp.isWinnerTurn
+    ? `🎉 <b>정답팀 특권!</b><br><b>최대 ${movePoints}칸 이하</b> 범위 중 하이라이트 타일을 누른 뒤 하단 <b>[이동]</b>을 누르세요.`
+    : `💀 <b>오답팀 페널티!</b><br>무조건 <b>정확히 ${movePoints}칸</b> 떨어진 타일을 누른 뒤 <b>[이동]</b>을 누르세요.`;
 
-    if (rolls > 9) {
-      clearInterval(rollInterval);
-      net.localDiceRolling = false;
+  return { movePoints, displayHtml, descHtml };
+}
 
-      const finalRoll = Math.floor(Math.random() * 6) + 1;
-      const activeTeam = state.diceTemp.team || state.currentTeam;
-      let currentPlayer = activeTeam === 'POLICE' ? state.policeUnit : state.thiefUnit;
-      let quizBonus = (state.quizBonusTeam === activeTeam) ? (state.quizBonus || 0) : 0;
-      let groomingBonus = (activeTeam === 'THIEF' && (currentPlayer.groomingBonus || 0) > 0) ? currentPlayer.groomingBonus : 0;
+function rollDiceSequence() {
+  if (state.diceRolled || net.localDiceRolling) return;
+  state.diceRolled = true;
 
-      if (activeTeam === 'THIEF' && currentPlayer.stunned) {
-        currentPlayer.stunned = false;
-        currentPlayer.groomingBonus = 0;
-        state.movePoints = 0;
-        state.diceDisplayHtml = `⚡ <span style="font-size:22px; vertical-align:middle; font-weight:bold;">💫</span>`;
-        state.diceDescHtml = `💫스턴 상태!`;
-        state.quizBonus = 0;
-        state.thiefModifier = 0;
-      } else if (currentPlayer.skipTurn) {
-        currentPlayer.skipTurn = false;
-        if (activeTeam === 'THIEF') currentPlayer.groomingBonus = 0;
-        state.movePoints = 0;
-        state.diceDisplayHtml = `💫<span style="font-size:22px; vertical-align:middle; font-weight:bold;">이동불가</span>`;
-        state.diceDescHtml = `이번 턴은 주사위를 굴릴 수 없음`;
-        state.quizBonus = 0;
-        if (activeTeam === 'POLICE') state.policeModifier = 0;
-        else state.thiefModifier = 0;
-      } else if (state.forceMoveFixed !== null) {
-        state.movePoints = state.forceMoveFixed;
-        state.diceDisplayHtml = `${diceFaces[finalRoll - 1]} <span style="font-size:24px; vertical-align:middle; font-weight:bold;">(고정 효과로 ${state.movePoints}칸)</span>`;
-        state.forceMoveFixed = null;
-        state.quizBonus = 0;
-        if (activeTeam === 'THIEF') currentPlayer.groomingBonus = 0;
-      } else {
-        let mod = activeTeam === 'POLICE' ? state.policeModifier : state.thiefModifier;
-        let thiefLastStandBuff = (activeTeam === 'THIEF' && state.thiefLives === 1) ? 1 : 0;
-        let penaltyVal = currentPlayer.penalty > 0 ? 1 : 0;
+  const frames = Array.from({ length: 10 }, () => Math.floor(Math.random() * 6) + 1);
+  const finalRoll = Math.floor(Math.random() * 6) + 1;
+  const outcome = computeDiceRollOutcome(finalRoll);
 
-        let calculated = finalRoll + mod + thiefLastStandBuff - penaltyVal + quizBonus + groomingBonus;
-        state.movePoints = Math.max(1, calculated);
+  state.movePoints = outcome.movePoints;
+  state.diceDisplayHtml = outcome.displayHtml;
+  state.diceDescHtml = outcome.descHtml;
 
-        let modText = "";
-        if (mod > 0) modText += ` +${mod}`;
-        if (mod < 0) modText += ` ${mod}`;
-        if (thiefLastStandBuff > 0) modText += ` [🔥라스트 +1]`;
-        if (penaltyVal > 0) modText += ` [🐁페널티 -1]`;
-        if (quizBonus > 0) modText += ` [⚡+${quizBonus}]`;
-        if (groomingBonus > 0) modText += ` [🧶+${groomingBonus}]`;
+  const packet = {
+    type: 'DICE_SPIN_START',
+    frames,
+    finalRoll,
+    movePoints: state.movePoints,
+    diceDisplayHtml: state.diceDisplayHtml,
+    diceDescHtml: state.diceDescHtml
+  };
 
-        state.diceDisplayHtml = `${diceFaces[finalRoll - 1]} <span style="font-size:24px; vertical-align:middle; font-weight:bold;">(${finalRoll}칸 → 총 ${state.movePoints}칸${modText})</span>`;
+  syncEventEverywhere(packet);
 
-        if (currentPlayer.penalty > 0) currentPlayer.penalty = 0;
-        if (activeTeam === 'THIEF') currentPlayer.groomingBonus = 0;
-        if (state.quizBonusTeam === activeTeam) {
-          state.quizBonus = 0;
-          state.quizBonusTeam = null;
-        }
-      }
-
-      if (activeTeam === 'POLICE') state.policeModifier = 0;
-      else state.thiefModifier = 0;
-
-      if (state.diceTemp.isWinnerTurn) {
-        state.diceDescHtml = `🎉 <b>정답팀 특권!</b><br><b>최대 ${state.movePoints}칸 이하</b> 범위 중 하이라이트 타일을 누른 뒤 하단 <b>[이동]</b>을 누르세요.`;
-      } else {
-        state.diceDescHtml = `💀 <b>오답팀 페널티!</b><br>무조건 <b>정확히 ${state.movePoints}칸</b> 떨어진 타일을 누른 뒤 <b>[이동]</b>을 누르세요.`;
-      }
-
-      if (!isHost) {
-        diceDisplay.classList.remove('dice-anim');
-        diceDisplay.innerHTML = state.diceDisplayHtml;
-        diceDesc.innerHTML = state.diceDescHtml;
-        confBtn.style.display = 'block';
-        confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
-      }
-
+  if (net.role !== 'HOST') {
+    document.getElementById('modal-dice').style.display = 'flex';
+    document.getElementById('dice-title').innerHTML = state.diceTitleHtml;
+    playSyncedDiceSpin(frames, state.diceDisplayHtml, state.diceDescHtml, () => {
       syncEventEverywhere({
         type: 'DICE_ROLLED',
         movePoints: state.movePoints,
         diceDisplayHtml: state.diceDisplayHtml,
         diceDescHtml: state.diceDescHtml
       });
-    }
-  }, 50);
+    });
+  }
 }
 
 function confirmDice() {
@@ -4423,7 +4362,7 @@ async function moveMadDogNPC() {
   net.isLocalAnimating = false;
 }
 
-// 각자 로컬에서 이동 모션 재생 후 도착/이벤트/상태 동기화
+// 이동 모션만 로컬에서 재생
 async function executeMovement(r, c, floor = viewedFloor) {
   let u = state.currentTeam === 'POLICE' ? state.policeUnit : state.thiefUnit;
   let targetCell = state.movableCells.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0));
@@ -4655,7 +4594,6 @@ function handlePostMoveEvents(r, c) {
 
 function showResultPopup(title, color, desc) {
   stopJuiceTimer();
-  stopLocalSkillWaitTimer();
   if (net.role === 'HOST') {
     broadcastToPlayers({ type: 'RESULT_MODAL', title, color, desc });
   }
@@ -4683,8 +4621,6 @@ function startSkillWaitPhase() {
   state.phase = 'WAIT_SKILL';
   state.skillWaitTimeLeft = 5;
   updateHUD();
-
-  runLocalSkillWaitTimer();
 
   skillWaitInterval = setInterval(() => {
     state.skillWaitTimeLeft--;
