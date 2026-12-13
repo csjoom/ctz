@@ -106,6 +106,18 @@ button.btn-confirm-move:active {
   flex: 1;
 }
 
+#host-player-timer {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fde047;
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid #f59e0b;
+  padding: 5px 10px;
+  border-radius: 10px;
+  text-align: center;
+  display: none;
+}
+
 #modal-player-quiz {
   position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
   background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px);
@@ -219,6 +231,23 @@ button.btn-confirm-move:active {
   display: none; animation: pulse-glow 0.5s infinite alternate;
 }
 @keyframes pulse-glow { from { transform: scale(1); box-shadow: 0 0 5px rgba(239, 68, 68, 0.4); } to { transform: scale(1.08); box-shadow: 0 0 15px rgba(239, 68, 68, 0.7); } }
+
+@keyframes quiz-btn-glow {
+  0%, 100% {
+    box-shadow: 0 4px 0 #ffa726, 0 0 8px rgba(251, 191, 36, 0.5);
+    filter: brightness(1);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 4px 0 #d97706, 0 0 22px rgba(251, 191, 36, 1), 0 0 36px rgba(245, 158, 11, 0.85);
+    filter: brightness(1.12);
+    transform: scale(1.04);
+  }
+}
+
+.quiz-ready-glow {
+  animation: quiz-btn-glow 1.1s ease-in-out infinite !important;
+}
 
 .quiz-fab-container { position: fixed; bottom: 15px; right: 15px; z-index: 950; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .btn-quiz-fab { background: #ffb74d; color: #5c3e0d; font-size: 15px; padding: 12px 20px; border-radius: 50px; box-shadow: 0 4px 0 #ffa726, 0 6px 15px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 6px; }
@@ -576,6 +605,7 @@ button.btn-confirm-move:active {
   </div>
 
   <div id="host-ctrl-bar" class="host-ctrl-bar">
+    <div id="host-player-timer">⏳ 1P (🐕) 남은 시간: 10초</div>
     <button id="btn-host-submit-quiz" class="btn-amber" onclick="openQuiz()">📝 퀴즈 제출</button>
     <span id="host-judge-group" style="display:none; align-items:center; gap:4px; width: 100%">
       <button class="btn-blue" onclick="resolveQuiz('POLICE')">🐕 정답</button>
@@ -697,6 +727,28 @@ const net = {
   lastHandledBroadcastSeq: 0,
   lastHandledSnapshotSeq: 0
 };
+
+const SFX_FILES = {
+  dogs: new Audio('dogs.mp3'),
+  cats: new Audio('cats.mp3'),
+  bites: new Audio('bites.mp3'),
+  rats: new Audio('rats.mp3')
+};
+
+function playSfx(name, broadcastFromHost = true) {
+  if (broadcastFromHost && net.role === 'HOST') {
+    broadcastToPlayers({ type: 'PLAY_SFX', sfx: name });
+    return;
+  }
+  if (net.role === 'HOST') return;
+
+  const audio = SFX_FILES[name];
+  if (!audio) return;
+  try {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  } catch (e) {}
+}
 
 function trackListener(ref, eventType, cb) {
   ref.on(eventType, cb);
@@ -1425,6 +1477,7 @@ function executeAuthorizedAction(actor, actionType, extra = null) {
     confirmDice();
     syncGameStateToPlayers();
   } else if (actionType === 'CONFIRM_MOVE') {
+    stopJuiceTimer();
     confirmSelectedMove();
   } else if (actionType === 'SKILL_SUPPORT') {
     useNpcSupport();
@@ -1514,6 +1567,8 @@ function handleClientReceivedData(payload) {
   } else if (payload.type === 'QUIZ_CLOSED') {
     state.activeSubmittedQuiz = null;
     document.getElementById('modal-player-quiz').style.display = 'none';
+  } else if (payload.type === 'PLAY_SFX') {
+    playSfx(payload.sfx, false);
   } else if (payload.type === 'VFX') {
     triggerVFX(payload.vfxType, payload.text, payload.r, payload.c, false);
   } else if (payload.type === 'EVENT_MODAL') {
@@ -2544,6 +2599,13 @@ function updateHUD() {
 
   if (btn) btn.style.display = (net.role === '1P' || net.role === '2P') ? 'none' : 'inline-flex';
 
+  const hostQuizBtn = document.getElementById('btn-host-submit-quiz');
+  const judgeGroup = document.getElementById('host-judge-group');
+  const isQuizReadyToSubmit = state.phase === 'WAIT_QUIZ' && (!judgeGroup || judgeGroup.style.display === 'none');
+
+  if (btn) btn.classList.toggle('quiz-ready-glow', isQuizReadyToSubmit && net.role === 'LOCAL');
+  if (hostQuizBtn) hostQuizBtn.classList.toggle('quiz-ready-glow', isQuizReadyToSubmit && net.role === 'HOST');
+
   const showMySkillCountdown = (net.role === '1P' || net.role === '2P') && isMyActiveTurn() && localSkillWaitInterval;
 
   if (state.phase === 'WAIT_QUIZ') {
@@ -2578,26 +2640,40 @@ function updateHUD() {
 
 function startJuiceTimer() {
   stopJuiceTimer();
-  if (net.role === 'HOST' || !isMyActiveTurn()) return;
+  const isHostView = (net.role === 'HOST');
+  if (!isHostView && !isMyActiveTurn()) return;
+  if (isHostView && state.phase !== 'MOVE') return;
 
   let timeLeft = 10;
   const timerEl = document.getElementById('juice-timer');
-  if (timerEl) {
+  const hostTimerEl = document.getElementById('host-player-timer');
+  const turnOwnerLabel = state.currentTeam === 'POLICE' ? '1P (🐕)' : '2P (🐈)';
+
+  if (!isHostView && timerEl) {
     timerEl.style.display = 'inline-block';
     timerEl.innerText = `${timeLeft}`;
   }
+  if (isHostView && hostTimerEl) {
+    hostTimerEl.style.display = 'block';
+    hostTimerEl.innerText = `⏳ ${turnOwnerLabel} 남은 시간: ${timeLeft}초`;
+  }
 
   juiceTimerInterval = setInterval(() => {
-    if (state.phase !== 'MOVE' || !isMyActiveTurn()) {
+    if (state.phase !== 'MOVE' || (!isHostView && !isMyActiveTurn())) {
       stopJuiceTimer();
       return;
     }
     timeLeft--;
-    if (timerEl) timerEl.innerText = `${Math.max(0, timeLeft)}`;
-    if (timeLeft <= 3 && timeLeft > 0) document.body.style.backgroundColor = '#fecaca';
+    if (!isHostView && timerEl) timerEl.innerText = `${Math.max(0, timeLeft)}`;
+    if (isHostView && hostTimerEl) {
+      hostTimerEl.innerText = `⏳ ${turnOwnerLabel} 남은 시간: ${Math.max(0, timeLeft)}초`;
+    }
+    if (!isHostView && timeLeft <= 3 && timeLeft > 0) {
+      document.body.style.backgroundColor = '#fecaca';
+    }
     if (timeLeft <= 0) {
       stopJuiceTimer();
-      handleTimeOver();
+      if (!isHostView) handleTimeOver();
     }
   }, 1000);
 }
@@ -2607,6 +2683,8 @@ function stopJuiceTimer() {
   juiceTimerInterval = null;
   const timerEl = document.getElementById('juice-timer');
   if (timerEl) timerEl.style.display = 'none';
+  const hostTimerEl = document.getElementById('host-player-timer');
+  if (hostTimerEl) hostTimerEl.style.display = 'none';
   document.body.style.backgroundColor = 'var(--bg)';
 }
 
@@ -2991,6 +3069,7 @@ async function confirmControlledRatMove() {
   }
 
   if (bubble) bubble.style.display = 'none';
+  playSfx('rats');
 
   const isBuffed = syncRatRageState(true);
   state.madDog.controlTurns = Math.max(0, (state.madDog.controlTurns || 0) - 1);
@@ -3485,6 +3564,7 @@ function handleTileClick(r, c, floor = viewedFloor) {
           let dogHead = document.getElementById('maddog-head');
           if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐀';
 
+          playSfx('bites');
           triggerVFX('stun', '😱', r, c);
         } else {
           triggerVFX('jewel', 'MISS!', r, c);
@@ -3507,6 +3587,7 @@ function handleTileClick(r, c, floor = viewedFloor) {
           : GAME_PROBABILITIES.dogTaser.catHitNormal;
 
         if (Math.random() < taserAccuracy) {
+          playSfx('bites');
           triggerVFX('stun', '물림!', r, c);
           state.phase = 'ANIMATING';
           updateHUD();
@@ -3559,6 +3640,7 @@ function pushQuizToPlayers() {
   document.getElementById('modal-quiz').style.display = 'none';
   const judgeGroup = document.getElementById('host-judge-group');
   if (judgeGroup) judgeGroup.style.display = 'flex';
+  updateHUD();
 }
 
 function revealAnswer() {
@@ -3869,6 +3951,9 @@ function confirmDice() {
   }
   document.getElementById('map-board').classList.add('hide-buildings');
   calcMovablePaths();
+  if (net.role === 'HOST' && state.movableCells.length > 0) {
+    startJuiceTimer();
+  }
   updateHUD();
   syncGameStateToPlayers();
 }
@@ -3967,6 +4052,7 @@ function tryPoliceNpcAdjacentBite() {
     if (state.thiefSkills.isDisguised) {
       triggerVFX('jewel', '🐩 물기 MISS!', state.thiefUnit.r, state.thiefUnit.c);
     } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
+      playSfx('bites');
       triggerVFX('stun', '🐩 물기!', state.thiefUnit.r, state.thiefUnit.c);
       arrestThief(state.thiefUnit.r, state.thiefUnit.c);
       return true;
@@ -3980,6 +4066,7 @@ function tryPoliceNpcAdjacentBite() {
       state.madDog.isScared = true;
       state.madDog.rageTurns = 0;
       state.madDog.controlTurns = 0;
+      playSfx('bites');
       triggerVFX('bite', '🐩 쥐 물기!', state.madDog.r, state.madDog.c);
     } else {
       triggerVFX('jewel', '🐩 쥐 MISS!', state.madDog.r, state.madDog.c);
@@ -4088,9 +4175,11 @@ function checkRatRangeBite(isBuffed = false, isControlled = false) {
         triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
       } else if (roll < stunEnd) {
         state.policeUnit.skipTurn = true;
+        playSfx('bites');
         triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
       } else {
         state.policeUnit.penalty = 1;
+        playSfx('bites');
         triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
       }
     } else {
@@ -4101,9 +4190,11 @@ function checkRatRangeBite(isBuffed = false, isControlled = false) {
         triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
       } else if (roll < stunChance) {
         state.policeUnit.skipTurn = true;
+        playSfx('bites');
         triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
       } else {
         state.policeUnit.penalty = 1;
+        playSfx('bites');
         triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
       }
     }
@@ -4111,6 +4202,7 @@ function checkRatRangeBite(isBuffed = false, isControlled = false) {
     const catStunChance = isBuffed ? p.catStun.enraged : p.catStun.normal;
     if (Math.random() < catStunChance) {
       state.thiefUnit.stunned = true;
+      playSfx('bites');
       triggerVFX('stun', 'STUN!', state.thiefUnit.r, state.thiefUnit.c);
     } else {
       triggerVFX('jewel', 'MISS!', state.thiefUnit.r, state.thiefUnit.c);
@@ -4187,6 +4279,7 @@ async function moveMadDogNPC() {
   }
 
   if (bubble) bubble.style.display = 'none';
+  playSfx('rats');
 
   const finalBuffed = syncRatRageState(true);
   checkRatRangeBite(finalBuffed, false);
@@ -4217,6 +4310,12 @@ async function executeMovement(r, c, floor = viewedFloor) {
     syncTokenPosition(state.currentTeam, true);
     syncGameStateToPlayers();
     await new Promise(resolve => setTimeout(() => resolve(), 550));
+  }
+
+  if (state.currentTeam === 'POLICE') {
+    playSfx('dogs');
+  } else if (state.currentTeam === 'THIEF') {
+    playSfx('cats');
   }
 
   if (state.currentTeam === 'THIEF' && state.thiefSkills.isDisguised) {
