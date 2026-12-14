@@ -1388,7 +1388,7 @@ let activeBrush = 0;
 
 
 let state = {
-  phase: 'WAIT_QUIZ', skillWaitActive: false, skillWaitTimeLeft: 10, skillUsedThisTurn: false, groomingUsedThisTurn: false, jewelsFound: 0,
+  phase: 'WAIT_QUIZ', moveTimerActive: false, moveTimerTimeLeft: 10, skillWaitActive: false, skillWaitTimeLeft: 10, skillUsedThisTurn: false, groomingUsedThisTurn: false, jewelsFound: 0,
   policeUnit: { r: 0, c: 0, floor: 0, penalty: 0, skipTurn: false },
   thiefUnit: { r: 9, c: 9, floor: 0, penalty: 0, skipTurn: false, stunned: false, groomingBonus: 0 },
   thiefLives: 3,
@@ -2700,7 +2700,7 @@ function initGame(fromRemote = false) {
 
 
   state = {
-    phase: 'WAIT_QUIZ', skillWaitActive: false, skillWaitTimeLeft: 10, skillUsedThisTurn: false, groomingUsedThisTurn: false, jewelsFound: 0,
+    phase: 'WAIT_QUIZ', moveTimerActive: false, moveTimerTimeLeft: 10, skillWaitActive: false, skillWaitTimeLeft: 10, skillUsedThisTurn: false, groomingUsedThisTurn: false, jewelsFound: 0,
     policeUnit: { r: 0, c: 0, floor: 0, penalty: 0, skipTurn: false },
     thiefUnit: { r: 9, c: 9, floor: 0, penalty: 0, skipTurn: false, stunned: false, groomingBonus: 0 },
     thiefLives: 3,
@@ -3052,6 +3052,18 @@ function syncTopTimerDisplay() {
     return;
   }
 
+  if (state.phase === 'MOVE') {
+    if (!state.moveTimerActive || (state.moveTimerTimeLeft ?? 0) <= 0) {
+      timerEl.style.display = 'none';
+      return;
+    }
+    const sec = Math.max(1, state.moveTimerTimeLeft);
+    const turnIcon = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
+    timerEl.style.display = 'inline-block';
+    timerEl.innerText = `${turnIcon} ${sec}초`;
+    return;
+  }
+
   if (state.phase !== 'MOVE') {
     timerEl.style.display = 'none';
   }
@@ -3116,16 +3128,10 @@ function startJuiceTimer() {
   if (state.phase !== 'MOVE') return;
 
 
-  let timeLeft = 10;
   const isHostView = (net.role === 'HOST');
-  const timerEl = document.getElementById('juice-timer');
-  const turnIcon = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
-
-
-  if (timerEl) {
-    timerEl.style.display = 'inline-block';
-    timerEl.innerText = `${turnIcon} ${timeLeft}초`;
-  }
+  state.moveTimerActive = true;
+  state.moveTimerTimeLeft = 10;
+  syncTopTimerDisplay();
 
 
   juiceTimerInterval = setInterval(() => {
@@ -3133,9 +3139,10 @@ function startJuiceTimer() {
       stopJuiceTimer();
       return;
     }
-    timeLeft--;
-    if (timeLeft <= 0) {
-      if (timerEl) timerEl.style.display = 'none';
+    state.moveTimerTimeLeft--;
+    if (state.moveTimerTimeLeft <= 0) {
+      state.moveTimerTimeLeft = 0;
+      state.moveTimerActive = false;
       stopJuiceTimer();
       if (net.role === 'LOCAL') {
         handleTimeOver();
@@ -3152,11 +3159,8 @@ function startJuiceTimer() {
       }
       return;
     }
-    if (timerEl) {
-      timerEl.style.display = 'inline-block';
-      timerEl.innerText = `${turnIcon} ${timeLeft}초`;
-    }
-    if (!isHostView && timeLeft <= 3 && timeLeft > 0) {
+    syncTopTimerDisplay();
+    if (!isHostView && state.moveTimerTimeLeft <= 3 && state.moveTimerTimeLeft > 0) {
       document.body.style.backgroundColor = '#fecaca';
     }
   }, 1000);
@@ -3166,6 +3170,7 @@ function startJuiceTimer() {
 function stopJuiceTimer() {
   clearInterval(juiceTimerInterval);
   juiceTimerInterval = null;
+  state.moveTimerActive = false;
   const timerEl = document.getElementById('juice-timer');
   const hostTimerEl = document.getElementById('host-player-timer');
   if (timerEl && state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING' && state.phase !== 'RAT_CONTROL_TARGETING' && state.phase !== 'NPC_CONTROL_TARGETING') {
@@ -5356,36 +5361,41 @@ function checkWinAndTransition() {
 
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.45,
-  randomEventChance: 0.03,
-  ratControlledStepWeights: [10, 15, 20, 20, 20, 15],
+  quizBonusChance: 0.4,
+  randomEventChance: 0.35,
+  dogTaser: {
+    ratScareChance: 0.5,
+    catHitProtected: 0.2,
+    catHitNormal: 0.5
+  },
+  policeNpcHitChance: 0.3,
+  ratCalmDownChance: 0.25,
+  ratControlledStepWeights: [0.1, 0.2, 0.3, 0.2, 0.15, 0.05],
   ratBite: {
-    targetPoliceChanceWhenBoth: 0.65,
-    controlledPolice: {
-      missNormal: 0.30,
-      missEnraged: 0.15,
-      stunEndNormal: 0.80,
-      stunEndEnraged: 0.80
-    },
+    targetPoliceChanceWhenBoth: 0.5,
     normalPolice: {
-      hitNormal: 0.60,
-      hitEnraged: 0.70,
-      stunNormal: 0.40,
-      stunEnraged: 0.50
+      hitNormal: 0.35,
+      hitEnraged: 0.55,
+      stunNormal: 0.12,
+      stunEnraged: 0.22
+    },
+    controlledPolice: {
+      missNormal: 0.45,
+      missEnraged: 0.30,
+      stunEndNormal: 0.65,
+      stunEndEnraged: 0.55
     },
     catStun: {
-      normal: 0.15,
-      enraged: 0.15
+      normal: 0.25,
+      enraged: 0.40
     }
-  },
-  ratCalmDownChance: 0.25,
-  policeNpcHitChance: 0.70,
-  dogTaser: {
-    ratScareChance: 0.80,
-    catHitProtected: 0.20,
-    catHitNormal: 0.70
   }
 };
+
+
+window.addEventListener('beforeunload', () => {
+  destroyPeerIfAny();
+});
 </script>
 </body>
 </html>
