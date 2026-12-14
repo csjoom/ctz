@@ -3094,7 +3094,7 @@ function updateHUD() {
     msg.innerText = (net.role === 'HOST') ? "퀴즈 ➡️ 정답자" : "퀴즈 제출 중..";
     if (btn) btn.disabled = (net.role === 'HOST');
   } else if (state.phase === 'WAIT_SKILL') {
-    msg.innerText = (net.role === 'HOST') ? "스킬 사용 중.." : (isMyActiveTurn() ? "스킬 자유 사용" : "Wait");
+    msg.innerText = (net.role === 'HOST') ? "스킬 사용 중.." : (isMyActiveTurn() ? "Skill" : "Wait");
     if (btn) btn.disabled = true;
   } else if (state.phase === 'RAT_CONTROL_TARGETING') {
     msg.innerText = "🐁 위치 선택 → [🐁 이동]";
@@ -3105,7 +3105,7 @@ function updateHUD() {
   } else if (state.phase === 'MOVE' || state.phase === 'ANIMATING') {
     const tName = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
     msg.innerText = state.phase === 'MOVE'
-      ? `${tName}턴 (${getFloorLabel(viewedFloor)})`
+      ? `${getFloorLabel(viewedFloor)}`
       : `${tName}`;
     if (btn) btn.disabled = true;
   } else if (state.phase === 'TASER_TARGETING') {
