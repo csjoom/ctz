@@ -787,7 +787,6 @@ function stopLocalDiceSpin() {
   if (diceDisplay) diceDisplay.classList.remove('dice-anim');
 }
 
-// 1P, 2P 모두 똑같은 프레임 순서와 타이밍으로 주사위 회전 모션 재생
 function playSyncedDiceSpin(frames = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4], finalResultHtml = null, finalDescHtml = null, onDone = null) {
   stopLocalDiceSpin();
 
@@ -1457,7 +1456,6 @@ function canCurrentUserControlTeam(team) {
   return false;
 }
 
-// 1. 행동은 로컬에서 즉시 처리하되, 주사위·선택 타일·이동 확정은 동기화
 function requestAction(actionType, extra = null) {
   if (net.role === 'HOST') return;
 
@@ -1492,6 +1490,7 @@ function requestAction(actionType, extra = null) {
       return;
     }
     if (actionType === 'CONFIRM_MOVE') {
+      if (net.isLocalAnimating) return;
       const canConfirm =
         (state.phase === 'MOVE' && canCurrentUserControlTeam(state.currentTeam)) ||
         (state.phase === 'RAT_CONTROL_TARGETING' && net.role === '2P') ||
@@ -1499,10 +1498,14 @@ function requestAction(actionType, extra = null) {
       if (!canConfirm) return;
       stopJuiceTimer();
       const chosen = selectedMoveTarget || selectedRatTarget || selectedNpcTarget;
-      if (chosen) {
+      if (!chosen) return;
+
+      if (state.phase === 'MOVE') {
         syncEventEverywhere({ type: 'CONFIRM_MOVE', r: chosen.r, c: chosen.c, floor: chosen.floor || 0 });
+        executeMovement(chosen.r, chosen.c, chosen.floor || 0);
+      } else {
+        confirmSelectedMove();
       }
-      confirmSelectedMove();
       return;
     }
     if (actionType.startsWith('SKILL_')) {
@@ -1526,7 +1529,12 @@ function executeAuthorizedAction(actor, actionType, extra = null) {
     confirmDice();
   } else if (actionType === 'CONFIRM_MOVE') {
     stopJuiceTimer();
-    confirmSelectedMove();
+    const chosen = selectedMoveTarget || selectedRatTarget || selectedNpcTarget;
+    if (state.phase === 'MOVE' && chosen) {
+      executeMovement(chosen.r, chosen.c, chosen.floor || 0);
+    } else {
+      confirmSelectedMove();
+    }
   } else if (actionType === 'SKILL_SUPPORT') {
     useNpcSupport();
   } else if (actionType === 'SKILL_TASER') {
@@ -1550,8 +1558,12 @@ function handleHostReceivedData(senderRole, payload) {
   }
 
   if (payload.type === 'CONFIRM_MOVE') {
-    setMoveArrowTarget(payload.r, payload.c, payload.floor || 0);
+    const targetFloor = payload.floor || 0;
+    setMoveArrowTarget(payload.r, payload.c, targetFloor);
     broadcastToPlayers(payload);
+    if (state.phase === 'MOVE' && !net.isLocalAnimating) {
+      executeMovement(payload.r, payload.c, targetFloor);
+    }
     return;
   }
 
@@ -1688,8 +1700,14 @@ let clientEventCloseTimer = null;
 
 function handleClientReceivedData(payload) {
   if (!payload || !payload.type) return;
-  if (payload.type === 'SELECT_TILE' || payload.type === 'CONFIRM_MOVE') {
+  if (payload.type === 'SELECT_TILE') {
     setMoveArrowTarget(payload.r, payload.c, payload.floor || 0);
+  } else if (payload.type === 'CONFIRM_MOVE') {
+    const targetFloor = payload.floor || 0;
+    setMoveArrowTarget(payload.r, payload.c, targetFloor);
+    if (state.phase === 'MOVE' && !net.isLocalAnimating) {
+      executeMovement(payload.r, payload.c, targetFloor);
+    }
   } else if (payload.type === 'DICE_SPIN_START') {
     state.movePoints = payload.movePoints;
     state.diceDisplayHtml = payload.diceDisplayHtml;
@@ -2806,7 +2824,10 @@ function startJuiceTimer() {
       } else if (net.role === 'HOST') {
         const autoTarget = selectedMoveTarget || state.movableCells[0];
         if (autoTarget) {
-          executeMovement(autoTarget.r, autoTarget.c, autoTarget.floor || 0);
+          const targetFloor = autoTarget.floor || 0;
+          setMoveArrowTarget(autoTarget.r, autoTarget.c, targetFloor);
+          broadcastToPlayers({ type: 'CONFIRM_MOVE', r: autoTarget.r, c: autoTarget.c, floor: targetFloor });
+          executeMovement(autoTarget.r, autoTarget.c, targetFloor);
         }
       }
     }
@@ -2828,16 +2849,15 @@ function handleTimeOver() {
 
   const autoTarget = selectedMoveTarget || state.movableCells[0];
   if (autoTarget) {
-    setMoveArrowTarget(autoTarget.r, autoTarget.c, autoTarget.floor || 0);
+    const targetFloor = autoTarget.floor || 0;
+    setMoveArrowTarget(autoTarget.r, autoTarget.c, targetFloor);
     if (net.role === '1P' || net.role === '2P') {
-      syncEventEverywhere({ type: 'CONFIRM_MOVE', r: autoTarget.r, c: autoTarget.c, floor: autoTarget.floor || 0 });
-      setTimeout(() => {
-        confirmSelectedMove();
-      }, 120);
+      syncEventEverywhere({ type: 'CONFIRM_MOVE', r: autoTarget.r, c: autoTarget.c, floor: targetFloor });
+      executeMovement(autoTarget.r, autoTarget.c, targetFloor);
     } else {
       document.getElementById('map-board').classList.remove('hide-buildings');
       triggerVFX('jewel', '자동이동', autoTarget.r, autoTarget.c);
-      setTimeout(() => executeMovement(autoTarget.r, autoTarget.c, autoTarget.floor || 0), 300);
+      setTimeout(() => executeMovement(autoTarget.r, autoTarget.c, targetFloor), 300);
     }
   } else {
     clearHighlights();
@@ -4286,9 +4306,11 @@ function checkRatRangeBite(isBuffed = false, isControlled = false) {
   }
 }
 
+
 async function moveMadDogNPC() {
   if (!state.madDog.active) return;
   let dog = state.madDog;
+
 
   if ((dog.controlTurns || 0) > 0) {
     await new Promise(resolve => {
@@ -4296,6 +4318,7 @@ async function moveMadDogNPC() {
     });
     return;
   }
+
 
   net.isLocalAnimating = true;
   const bubble = document.getElementById('maddog-bubble');
@@ -4305,44 +4328,64 @@ async function moveMadDogNPC() {
     if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐁';
   }
 
+
   const isBuffed = syncRatRageState(false);
+
 
   let maxStep = isBuffed ? 3 : 2;
   let steps = await rollRatDice(maxStep, false);
+
 
   if (bubble) {
     bubble.style.display = 'block';
     bubble.innerText = dog.isScared ? '😭' : (isBuffed ? '😡' : '찍찍!');
   }
 
+
   for (let s = 0; s < steps; s++) {
     const curFloor = dog.floor || 0;
     const grid = getFloorGrid(curFloor);
     let dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
     let validMoves = [];
+    const targetUnit = dog.isScared ? state.thiefUnit : state.policeUnit;
+    const targetFloor = targetUnit.floor || 0;
+
 
     for (let d of dirs) {
       let nr = dog.r + d[0], nc = dog.c + d[1];
       if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
         const val = grid[nr][nc];
-        const blocked = curFloor === 0
+        const nextFloor = isLadderTile(val) ? (curFloor === 0 ? 1 : 0) : curFloor;
+        const overlapsPolice =
+          nextFloor === (state.policeUnit.floor || 0) &&
+          nr === state.policeUnit.r &&
+          nc === state.policeUnit.c;
+        const overlapsCat =
+          dog.isScared &&
+          state.thiefLives > 0 &&
+          nextFloor === (state.thiefUnit.floor || 0) &&
+          nr === state.thiefUnit.r &&
+          nc === state.thiefUnit.c;
+        const blocked = overlapsPolice || overlapsCat || (curFloor === 0
           ? (val === 4 || val === 5 || isBuildingTile(val) || val === 3)
-          : (val === 4 || isBuildingTile(val));
+          : (val === 4 || isBuildingTile(val)));
         if (!blocked) {
-          const nextFloor = isLadderTile(val) ? (curFloor === 0 ? 1 : 0) : curFloor;
-          const floorPenalty = nextFloor === (state.policeUnit.floor || 0) ? 0 : 12;
-          let distToPolice = Math.abs(nr - state.policeUnit.r) + Math.abs(nc - state.policeUnit.c) + floorPenalty;
-          let targetDist = dog.isScared ? -distToPolice : distToPolice;
-          validMoves.push({ r: nr, c: nc, floor: nextFloor, dist: targetDist });
+          const floorPenalty = nextFloor === targetFloor ? 0 : 12;
+          let distToTarget = Math.abs(nr - targetUnit.r) + Math.abs(nc - targetUnit.c) + floorPenalty;
+          validMoves.push({ r: nr, c: nc, floor: nextFloor, dist: distToTarget });
         }
       }
     }
 
+
     if (validMoves.length === 0) break;
     validMoves.sort((a, b) => a.dist - b.dist);
-    let maxDist = validMoves[validMoves.length - 1].dist;
-    let bestMoves = validMoves.filter(m => m.dist === maxDist);
+    let chosenDist = dog.isScared
+      ? validMoves[validMoves.length - 1].dist
+      : validMoves[0].dist;
+    let bestMoves = validMoves.filter(m => m.dist === chosenDist);
     let next = bestMoves[Math.floor(Math.random() * bestMoves.length)];
+
 
     dog.r = next.r;
     dog.c = next.c;
@@ -4354,19 +4397,58 @@ async function moveMadDogNPC() {
     await new Promise(resolve => setTimeout(() => resolve(), 200));
   }
 
+
   if (bubble) bubble.style.display = 'none';
   playSfx('rats');
+
 
   const finalBuffed = syncRatRageState(true);
   checkRatRangeBite(finalBuffed, false);
   net.isLocalAnimating = false;
 }
 
-// 이동 모션만 로컬에서 재생
+
+
+function findLocalPathToTarget(startUnit, targetR, targetC, targetFloor) {
+  const sFloor = startUnit.floor || 0;
+  if (startUnit.r === targetR && startUnit.c === targetC && sFloor === (targetFloor || 0)) {
+    return [{ r: startUnit.r, c: startUnit.c, floor: sFloor }];
+  }
+  const queue = [{ r: startUnit.r, c: startUnit.c, floor: sFloor, path: [{ r: startUnit.r, c: startUnit.c, floor: sFloor }] }];
+  const visited = new Set([`${sFloor}:${startUnit.r},${startUnit.c}`]);
+  const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    if (curr.r === targetR && curr.c === targetC && (curr.floor || 0) === (targetFloor || 0)) {
+      return curr.path;
+    }
+    const grid = getFloorGrid(curr.floor);
+    for (const d of dirs) {
+      const nr = curr.r + d[0];
+      const nc = curr.c + d[1];
+      if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
+        const val = grid[nr][nc];
+        const nextFloor = isLadderTile(val) ? (curr.floor === 0 ? 1 : 0) : curr.floor;
+        const key = `${nextFloor}:${nr},${nc}`;
+        if (!visited.has(key) && val !== 4 && val !== 5) {
+          visited.add(key);
+          queue.push({ r: nr, c: nc, floor: nextFloor, path: [...curr.path, { r: nr, c: nc, floor: nextFloor }] });
+        }
+      }
+    }
+  }
+  return [{ r: targetR, c: targetC, floor: targetFloor || 0 }];
+}
+
+// 최종 선택 타일로 가는 이동 모션만 각자 로컬에서 동일하게 재생
 async function executeMovement(r, c, floor = viewedFloor) {
+  if (net.isLocalAnimating) return;
+  const targetFloor = floor || 0;
   let u = state.currentTeam === 'POLICE' ? state.policeUnit : state.thiefUnit;
-  let targetCell = state.movableCells.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0));
-  if (!targetCell) return;
+  let targetCell = state.movableCells.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === targetFloor);
+  let path = targetCell ? targetCell.path : findLocalPathToTarget(u, r, c, targetFloor);
+  if (!path || path.length === 0) return;
 
   stopJuiceTimer();
   clearHighlights();
@@ -4374,7 +4456,6 @@ async function executeMovement(r, c, floor = viewedFloor) {
   net.isLocalAnimating = true;
   updateHUD();
 
-  let path = targetCell.path;
   for (let i = 1; i < path.length; i++) {
     const step = path[i];
     const stepFloor = step.floor || 0;
@@ -4701,3 +4782,4 @@ const GAME_PROBABILITIES = {
 </script>
 </body>
 </html>
+
