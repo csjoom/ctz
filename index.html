@@ -3172,31 +3172,32 @@ function updateHUD() {
   updateMoveConfirmButton();
 }
 
-
 function startJuiceTimer() {
-  stopJuiceTimer();
-  if (state.phase !== 'MOVE') return;
-
-
-  const isHostView = (net.role === 'HOST');
   state.moveTimerActive = true;
   state.moveTimerTimeLeft = 10;
-  syncTopTimerDisplay();
+  updateHUD();
 
-
+  if (juiceTimerInterval) clearInterval(juiceTimerInterval);
   juiceTimerInterval = setInterval(() => {
     if (state.phase !== 'MOVE') {
-      stopJuiceTimer();
+      clearInterval(juiceTimerInterval);
+      juiceTimerInterval = null;
+      state.moveTimerActive = false;
+      syncTopTimerDisplay();
       return;
     }
     state.moveTimerTimeLeft--;
+    syncTopTimerDisplay();
+    if (! (net.role === 'HOST') && state.moveTimerTimeLeft <= 3 && state.moveTimerTimeLeft > 0) {
+      document.body.style.backgroundColor = '#fecaca';
+    }
     if (state.moveTimerTimeLeft <= 0) {
-      state.moveTimerTimeLeft = 0;
+      clearInterval(juiceTimerInterval);
+      juiceTimerInterval = null;
       state.moveTimerActive = false;
-      stopJuiceTimer();
-      if (net.role === 'LOCAL') {
-        handleTimeOver();
-      } else if ((net.role === '1P' || net.role === '2P') && isMyActiveTurn()) {
+      syncTopTimerDisplay();
+      document.body.style.backgroundColor = 'var(--bg)';
+      if (net.role === 'LOCAL' || ((net.role === '1P' || net.role === '2P') && isMyActiveTurn())) {
         handleTimeOver();
       } else if (net.role === 'HOST') {
         const autoTarget = selectedMoveTarget || state.movableCells[0];
@@ -3207,26 +3208,17 @@ function startJuiceTimer() {
           executeMovement(autoTarget.r, autoTarget.c, targetFloor);
         }
       }
-      return;
-    }
-    syncTopTimerDisplay();
-    if (!isHostView && state.moveTimerTimeLeft <= 3 && state.moveTimerTimeLeft > 0) {
-      document.body.style.backgroundColor = '#fecaca';
     }
   }, 1000);
 }
 
-
 function stopJuiceTimer() {
-  clearInterval(juiceTimerInterval);
-  juiceTimerInterval = null;
-  state.moveTimerActive = false;
-  const timerEl = document.getElementById('juice-timer');
-  const hostTimerEl = document.getElementById('host-player-timer');
-  if (timerEl && state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING' && state.phase !== 'RAT_CONTROL_TARGETING' && state.phase !== 'NPC_CONTROL_TARGETING') {
-    timerEl.style.display = 'none';
+  if (juiceTimerInterval) {
+    clearInterval(juiceTimerInterval);
+    juiceTimerInterval = null;
   }
-  if (hostTimerEl) hostTimerEl.style.display = 'none';
+  state.moveTimerActive = false;
+  syncTopTimerDisplay();
   document.body.style.backgroundColor = 'var(--bg)';
 }
 
