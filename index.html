@@ -2198,6 +2198,13 @@ function applyRemoteStateSync(snap) {
   }
 
 
+  if (state.phase === 'MOVE' && state.moveTimerActive) {
+    if (!juiceTimerInterval) startJuiceTimer();
+  } else {
+    stopJuiceTimer();
+  }
+
+
   updateHUD();
 }
 
@@ -3172,10 +3179,14 @@ function updateHUD() {
   updateMoveConfirmButton();
 }
 
+
 function startJuiceTimer() {
   state.moveTimerActive = true;
-  state.moveTimerTimeLeft = 10;
+  if (!state.moveTimerTimeLeft || state.moveTimerTimeLeft <= 0 || state.moveTimerTimeLeft > 10) {
+    state.moveTimerTimeLeft = 10;
+  }
   updateHUD();
+
 
   if (juiceTimerInterval) clearInterval(juiceTimerInterval);
   juiceTimerInterval = setInterval(() => {
@@ -3188,7 +3199,7 @@ function startJuiceTimer() {
     }
     state.moveTimerTimeLeft--;
     syncTopTimerDisplay();
-    if (! (net.role === 'HOST') && state.moveTimerTimeLeft <= 3 && state.moveTimerTimeLeft > 0) {
+    if (net.role !== 'HOST' && state.moveTimerTimeLeft <= 3 && state.moveTimerTimeLeft > 0) {
       document.body.style.backgroundColor = '#fecaca';
     }
     if (state.moveTimerTimeLeft <= 0) {
@@ -3211,6 +3222,7 @@ function startJuiceTimer() {
     }
   }, 1000);
 }
+
 
 function stopJuiceTimer() {
   if (juiceTimerInterval) {
@@ -4585,15 +4597,13 @@ function confirmDice() {
 
 
   state.phase = 'MOVE';
+  state.moveTimerTimeLeft = 10;
   const activeUnit = state.currentTeam === 'POLICE' ? state.policeUnit : state.thiefUnit;
   if (viewedFloor !== (activeUnit.floor || 0)) {
     renderGameBoardFloor(activeUnit.floor || 0);
   }
   document.getElementById('map-board').classList.add('hide-buildings');
   calcMovablePaths();
-  if (state.movableCells.length > 0) {
-    startJuiceTimer();
-  }
   updateHUD();
 }
 
@@ -5357,11 +5367,9 @@ function startSkillWaitPhase() {
   state.skillWaitActive = true;
   state.skillWaitTimeLeft = 10;
   updateHUD();
-
-
   if (skillWaitInterval) clearInterval(skillWaitInterval);
   skillWaitInterval = setInterval(() => {
-    if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING' && state.phase !== 'RAT_CONTROL_TARGETING' && state.phase !== 'NPC_CONTROL_TARGETING') {
+    if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') {
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
       state.skillWaitActive = false;
@@ -5374,7 +5382,11 @@ function startSkillWaitPhase() {
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
       state.skillWaitActive = false;
+      state.skillWaitTimeLeft = 0;
       syncTopTimerDisplay();
+      if (state.phase === 'TASER_TARGETING') {
+        clearTaserHighlights();
+      }
       finishSkillPhase();
     }
   }, 1000);
@@ -5382,36 +5394,39 @@ function startSkillWaitPhase() {
 
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.25,
-  randomEventChance: 0.20,
-  policeNpcHitChance: 0.65,
+  quizBonusChance: 0.3,
+  randomEventChance: 0.3,
+  ratCalmDownChance: 0.4,
   dogTaser: {
-    ratScareChance: 0.70,
-    catHitProtected: 0.50,
-    catHitNormal: 0.90
+    ratScareChance: 0.5,
+    catHitProtected: 0.5,
+    catHitNormal: 0.8
   },
-  ratCalmDownChance: 0.35,
-  ratControlledStepWeights: [1, 1, 1, 1, 1, 1],
+  policeNpcHitChance: 0.6,
   ratBite: {
     targetPoliceChanceWhenBoth: 0.5,
     controlledPolice: {
-      missEnraged: 0.20,
-      missNormal: 0.35,
-      stunEndEnraged: 0.50,
-      stunEndNormal: 0.65
+      missNormal: 0.2,
+      stunEndNormal: 0.5,
+      missEnraged: 0.1,
+      stunEndEnraged: 0.45
     },
     normalPolice: {
-      hitEnraged: 0.80,
-      hitNormal: 0.60,
-      stunEnraged: 0.45,
-      stunNormal: 0.25
+      hitNormal: 0.7,
+      stunNormal: 0.3,
+      hitEnraged: 0.85,
+      stunEnraged: 0.45
     },
     catStun: {
-      enraged: 0.60,
-      normal: 0.35
+      normal: 0.5,
+      enraged: 0.75
     }
-  }
+  },
+  ratControlledStepWeights: [0.32, 0.26, 0.18, 0.12, 0.08, 0.04]
 };
+
+
+selectNetRole('1P');
 </script>
 </body>
 </html>
