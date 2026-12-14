@@ -541,9 +541,9 @@ button.btn-confirm-move:active {
         <label>🗺️ 작전 구역 테마 선택 (1F + B1 지하 포함)</label>
         <div class="theme-select-row">
           <select id="map-theme-select" onchange="updateDeleteMapBtn()">
-            <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
-            <option value="park">🌳 센트럴 파크 (중앙 대광장 & 호수)</option>
-            <option value="highway">⚡ 하이웨이 블록 (직선 도로전)</option>
+            <option value="downtown">🏙️ 도시 중심가</option>
+            <option value="park">🌳 센트럴 파크</option>
+            <option value="highway">⚡ 하이웨이 블록</option>
           </select>
         </div>
       </div>
@@ -662,7 +662,7 @@ button.btn-confirm-move:active {
 
 
   <div id="host-ctrl-bar" class="host-ctrl-bar">
-    <div id="host-player-timer">⏳ 1P (🐕) 남은 시간: 10초</div>
+    <div id="host-player-timer">🐕(10초)</div>
     <button id="btn-host-submit-quiz" class="btn-amber" onclick="openQuiz()">📝 퀴즈 제출</button>
     <span id="host-judge-group" style="display:none; align-items:center; gap:4px; width: 100%">
       <button class="btn-blue" onclick="resolveQuiz('POLICE')">🐕 정답</button>
@@ -935,10 +935,10 @@ function selectNetRole(role) {
 
   if (isHost) {
     ensureFirebaseInit();
-    setNetStatus('👑 HOST 모드: [방 개설] 버튼을 누르세요.');
+    setNetStatus('👑 [방 개설] 버튼을 누르세요.');
   } else {
     const teamLabel = role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`${teamLabel} 모드: HOST 방 코드를 입력하고 [입장]하세요.`);
+    setNetStatus(`${teamLabel} 방 코드를 입력하고 [입장]하세요.`);
   }
 }
 
@@ -1134,7 +1134,7 @@ async function joinHostRoom() {
   try {
     const roomSnap = await roomRef.once('value');
     if (!roomSnap.exists()) {
-      setNetStatus(`❌ "${hostId}" 방을 찾을 수 없습니다. HOST가 먼저 방을 개설했는지 확인하세요.`);
+      setNetStatus(`❌ "${hostId}" 방을 찾을 수 없습니다.`);
       return;
     }
 
@@ -1170,7 +1170,7 @@ async function joinHostRoom() {
 
 
     if (!txResult.committed) {
-      setNetStatus('❌ 다른 플레이어가 먼저 입장했습니다. 다시 시도해주세요.');
+      setNetStatus('❌ 다른 플레이어가 먼저 입장했습니다.');
       return;
     }
 
@@ -1182,13 +1182,13 @@ async function joinHostRoom() {
 
 
     const teamText = assigned === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${hostId}) HOST가 게임을 시작할 때까지 대기하세요.`);
+    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${hostId}) 게임을 시작할 때까지 대기하세요.`);
 
 
     trackListener(roomRef.child('hostId'), 'value', (snap) => {
       if (!snap.exists() && net.hostConn) {
         net.hostConn = null;
-        setNetStatus('❌ HOST가 방을 종료하여 연결이 끊어졌습니다.');
+        setNetStatus('❌ 방을 종료하여 연결이 끊어졌습니다.');
       }
     });
 
@@ -1917,7 +1917,7 @@ function handleClientReceivedData(payload) {
   } else if (payload.type === 'ASSIGN_ROLE') {
     net.role = payload.role;
     const teamText = payload.role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${payload.roomId}) HOST가 게임을 시작할 때까지 대기하세요.`);
+    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${payload.roomId}) 게임을 시작할 때까지 대기하세요.`);
   } else if (payload.type === 'ROOM_FULL') {
     setNetStatus('❌ 방 인원(1P, 2P)이 가득 찼습니다.');
   } else if (payload.type === 'START_GAME') {
@@ -2207,9 +2207,9 @@ function refreshMapSelectOptions(selectedValue = null) {
   if (!select) return;
   const prevValue = selectedValue || select.value;
   select.innerHTML = `
-    <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
-    <option value="park">🌳 센트럴 파크 (중앙 대광장 & 호수)</option>
-    <option value="highway">⚡ 하이웨이 블록 (직선 도로전)</option>
+    <option value="downtown">🏙️ 도시 중심가</option>
+    <option value="park">🌳 센트럴 파크</option>
+    <option value="highway">⚡ 하이웨이 블록</option>
     <option value="canal">🌉 운하 도시</option>
     <option value="maze">🌲 미로 숲</option>
     <option value="crossroads">🚦 십자 교차로</option>
@@ -2488,7 +2488,7 @@ function saveCustomMapToSelect() {
   refreshMapSelectOptions(`custom_${mapName}`);
   refreshEditorMapSelectOptions(mapName);
   changeScreen('screen-main');
-  alert(`"${mapName}" 맵(1F + B1 지하)이 저장되어 선택 목록에 추가되었습니다!`);
+  alert(`"${mapName}" 맵이 저장되어 선택 목록에 추가되었습니다!`);
 }
 
 
