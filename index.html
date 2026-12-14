@@ -496,7 +496,7 @@ button.btn-confirm-move:active {
 
 <div id="screen-main" class="screen active">
   <div class="menu-box">
-    <h1 style="color:#42a5f5; cursor:pointer;" onclick="triggerTitleGoogleLogin()" title="Google 로그인">🐕 VS 🐈</h1>
+    <h1 style="color:#42a5f5; cursor:pointer;" onclick="openTitleLoginModal()" title="HOST 계정 로그인">🐕 VS 🐈</h1>
     <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss & Bark with Rat · 1F & B1</p>
 
 
@@ -552,6 +552,19 @@ button.btn-confirm-move:active {
       <button class="btn-blue" onclick="changeScreen('screen-quiz')" style="width:100%; margin:4px 0;">퀴즈 구성</button>
       <button class="btn-green" onclick="openMapEditor()" style="width:100%; margin:4px 0;">🛠️ 맵 만들기</button>
       <button id="btn-start-match" onclick="startMatchFromMain()" style="width:100%; margin:4px 0;">전술 매치 시작</button>
+    </div>
+  </div>
+</div>
+
+
+<div id="modal-title-login" class="modal-overlay" onclick="if(event.target === this) closeTitleLoginModal()">
+  <div class="modal" style="max-width: 340px;">
+    <h3 style="color:#2563eb; margin-top:0; font-size:18px;">🔐 관리자 인증</h3>
+    <input type="password" id="title-login-pw" class="net-input" placeholder="담당자에게 연락하세요!" style="width:100%; box-sizing:border-box; text-align:center; font-size:15px; padding:11px;" onkeydown="if(event.key === 'Enter') verifyTitleLoginPassword()">
+    <p id="title-login-error" style="display:none; color:#ef4444; font-size:12px; font-weight:700; margin:8px 0 0 0;">불일치</p>
+    <div style="display:flex; gap:6px; margin-top:16px;">
+      <button onclick="closeTitleLoginModal()" style="flex:1; background:#cbd5e1; color:#334155; box-shadow:0 4px 0 #94a3b8; margin:0;">취소</button>
+      <button class="btn-green" onclick="verifyTitleLoginPassword()" style="flex:1; margin:0;">확인</button>
     </div>
   </div>
 </div>
@@ -739,6 +752,8 @@ button.btn-confirm-move:active {
 
 
 <script>
+const HOST_LOGIN_PASSWORD = '821004'; // 원하는 비밀번호로 변경하세요
+
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCrkf-yqo2kY2nNobWAVxTUHNYWAEMBoUA",
   authDomain: "dailyreport-5f512.firebaseapp.com",
@@ -939,6 +954,41 @@ function selectNetRole(role) {
   } else {
     const teamLabel = role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
     setNetStatus(`${teamLabel} 방 코드를 입력하고 [입장]하세요.`);
+  }
+}
+
+
+function openTitleLoginModal() {
+  const modal = document.getElementById('modal-title-login');
+  const pwInput = document.getElementById('title-login-pw');
+  const errEl = document.getElementById('title-login-error');
+  if (!modal || !pwInput) return;
+
+  pwInput.value = '';
+  if (errEl) errEl.style.display = 'none';
+  modal.style.display = 'flex';
+  setTimeout(() => pwInput.focus(), 50);
+}
+
+
+function closeTitleLoginModal() {
+  const modal = document.getElementById('modal-title-login');
+  if (modal) modal.style.display = 'none';
+}
+
+
+function verifyTitleLoginPassword() {
+  const pwInput = document.getElementById('title-login-pw');
+  const errEl = document.getElementById('title-login-error');
+  if (!pwInput) return;
+
+  if (pwInput.value === HOST_LOGIN_PASSWORD) {
+    closeTitleLoginModal();
+    triggerTitleGoogleLogin();
+  } else {
+    if (errEl) errEl.style.display = 'block';
+    pwInput.value = '';
+    pwInput.focus();
   }
 }
 
@@ -5284,118 +5334,92 @@ function showResultPopup(title, color, desc) {
   document.getElementById('result-title').innerText = title;
   document.getElementById('result-title').style.color = color;
   document.getElementById('result-desc').innerText = desc;
-  if (color === '#ef4444') {
-    modalBox.style.borderColor = '#ef4444';
-    modalBox.style.boxShadow = '0 0 40px rgba(239, 68, 68, 0.5)';
+  if (color === '#60a5fa') {
+    modalBox.style.borderColor = '#60a5fa';
+    modalBox.style.boxShadow = '0 0 40px rgba(96, 165, 250, 0.5)';
   } else {
-    modalBox.style.borderColor = '#3b82f6';
-    modalBox.style.boxShadow = '0 0 40px rgba(59, 130, 246, 0.5)';
+    modalBox.style.borderColor = '#f87171';
+    modalBox.style.boxShadow = '0 0 40px rgba(248, 113, 113, 0.5)';
   }
   modal.style.display = 'flex';
 }
 
 
-function startSkillWaitPhase() {
-  if (skillWaitInterval) {
-    clearInterval(skillWaitInterval);
-    skillWaitInterval = null;
+function checkWinAndTransition() {
+  if (state.thiefLives <= 0) {
+    showResultPopup("🐕 승리!", "#60a5fa", "🐕소대가 모든 🐈을 제압했습니다!");
+    return;
   }
-  biteEmptyTileSelected = false;
-  state.skillWaitActive = true;
+  if (state.jewelsFound >= 3) {
+    showResultPopup("🐈 승리!", "#f87171", "🐈연합이 도시의 모든 🍖를 확보했습니다!");
+    return;
+  }
+
+
+  advanceTurnSequenceAfterStep();
+}
+
+
+function startSkillWaitPhase() {
   state.phase = 'WAIT_SKILL';
+  state.skillWaitActive = true;
   state.skillWaitTimeLeft = 10;
   updateHUD();
 
 
+  if (skillWaitInterval) clearInterval(skillWaitInterval);
   skillWaitInterval = setInterval(() => {
-    state.skillWaitTimeLeft--;
-    if (state.skillWaitTimeLeft <= 0) {
-      state.skillWaitTimeLeft = 0;
-      state.skillWaitActive = false;
+    if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING' && state.phase !== 'RAT_CONTROL_TARGETING' && state.phase !== 'NPC_CONTROL_TARGETING') {
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
+      state.skillWaitActive = false;
       syncTopTimerDisplay();
-
-
-      if (state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING' || state.phase === 'RAT_CONTROL_TARGETING' || state.phase === 'NPC_CONTROL_TARGETING') {
-        finishSkillPhase();
-      }
-    } else {
+      return;
+    }
+    state.skillWaitTimeLeft--;
+    syncTopTimerDisplay();
+    if (state.skillWaitTimeLeft <= 0) {
+      clearInterval(skillWaitInterval);
+      skillWaitInterval = null;
+      state.skillWaitActive = false;
       syncTopTimerDisplay();
+      finishSkillPhase();
     }
   }, 1000);
 }
 
 
-function checkWinAndTransition() {
-  if (state.thiefLives === 0) { showResultPopup('🐕 WIN!', '#3b82f6', '🐕소대가 모든 🐈을 포획하여 🍖를 지켰습니다.'); return; }
-  if (state.jewelsFound >= 3) { showResultPopup('🐈 WIN!', '#ef4444', '🐈연합이 모든 🍖를 탈취해 무사히 탈출했습니다.'); return; }
-
-
-  if (state.turnStage === 'WINNER_MOVE') {
-    state.turnStage = 'WINNER_SKILL';
-    if (hasAvailableSkillsForCurrentTeam()) {
-      startSkillWaitPhase();
-    } else {
-      state.turnStage = 'LOSER_MOVE';
-      startRollDice(state.loserTeam, false);
-    }
-    syncGameStateToPlayers();
-  } else if (state.turnStage === 'LOSER_MOVE') {
-    advanceTurnSequenceAfterStep();
-  } else if (hasAvailableSkillsForCurrentTeam()) {
-    startSkillWaitPhase();
-    syncGameStateToPlayers();
-  } else if (state.isWinnerTurn) {
-    state.skillWaitActive = false;
-    startRollDice(state.loserTeam, false);
-    syncGameStateToPlayers();
-  } else {
-    state.skillWaitActive = false;
-    state.skillUsedThisTurn = false;
-    state.phase = 'WAIT_QUIZ';
-    updateHUD();
-    syncGameStateToPlayers();
-  }
-}
-
-
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.4,
-  randomEventChance: 0.35,
+  quizBonusChance: 0.25,
+  randomEventChance: 0.20,
+  policeNpcHitChance: 0.65,
   dogTaser: {
-    ratScareChance: 0.5,
-    catHitProtected: 0.2,
-    catHitNormal: 0.5
+    ratScareChance: 0.70,
+    catHitProtected: 0.50,
+    catHitNormal: 0.90
   },
-  policeNpcHitChance: 0.3,
-  ratCalmDownChance: 0.25,
-  ratControlledStepWeights: [0.1, 0.2, 0.3, 0.2, 0.15, 0.05],
+  ratCalmDownChance: 0.35,
+  ratControlledStepWeights: [1, 1, 1, 1, 1, 1],
   ratBite: {
     targetPoliceChanceWhenBoth: 0.5,
-    normalPolice: {
-      hitNormal: 0.35,
-      hitEnraged: 0.55,
-      stunNormal: 0.12,
-      stunEnraged: 0.22
-    },
     controlledPolice: {
-      missNormal: 0.45,
-      missEnraged: 0.30,
-      stunEndNormal: 0.65,
-      stunEndEnraged: 0.55
+      missEnraged: 0.20,
+      missNormal: 0.35,
+      stunEndEnraged: 0.50,
+      stunEndNormal: 0.65
+    },
+    normalPolice: {
+      hitEnraged: 0.80,
+      hitNormal: 0.60,
+      stunEnraged: 0.45,
+      stunNormal: 0.25
     },
     catStun: {
-      normal: 0.25,
-      enraged: 0.40
+      enraged: 0.60,
+      normal: 0.35
     }
   }
 };
-
-
-window.addEventListener('beforeunload', () => {
-  destroyPeerIfAny();
-});
 </script>
 </body>
 </html>
