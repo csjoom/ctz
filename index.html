@@ -3042,10 +3042,13 @@ function syncTopTimerDisplay() {
   if (!timerEl) return;
 
   if (state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING' || state.phase === 'RAT_CONTROL_TARGETING' || state.phase === 'NPC_CONTROL_TARGETING') {
-    const sec = Math.max(0, state.skillWaitTimeLeft ?? 10);
-    const turnOwnerLabel = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
+    if (!state.skillWaitActive || (state.skillWaitTimeLeft ?? 0) <= 0) {
+      timerEl.style.display = 'none';
+      return;
+    }
+    const sec = Math.max(1, state.skillWaitTimeLeft);
     timerEl.style.display = 'inline-block';
-    timerEl.innerText = `⏳ ${turnOwnerLabel} 스킬 ${sec}초`;
+    timerEl.innerText = `턴종료 ${sec}초`;
     return;
   }
 
@@ -3116,12 +3119,12 @@ function startJuiceTimer() {
   let timeLeft = 10;
   const isHostView = (net.role === 'HOST');
   const timerEl = document.getElementById('juice-timer');
-  const turnOwnerLabel = state.currentTeam === 'POLICE' ? '1P (🐕)' : '2P (🐈)';
+  const turnIcon = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
 
 
   if (timerEl) {
     timerEl.style.display = 'inline-block';
-    timerEl.innerText = `⏳ ${turnOwnerLabel} ${timeLeft}초`;
+    timerEl.innerText = `${turnIcon} ${timeLeft}초`;
   }
 
 
@@ -3131,11 +3134,8 @@ function startJuiceTimer() {
       return;
     }
     timeLeft--;
-    if (timerEl) timerEl.innerText = `⏳ ${turnOwnerLabel} ${Math.max(0, timeLeft)}초`;
-    if (!isHostView && timeLeft <= 3 && timeLeft > 0) {
-      document.body.style.backgroundColor = '#fecaca';
-    }
     if (timeLeft <= 0) {
+      if (timerEl) timerEl.style.display = 'none';
       stopJuiceTimer();
       if (net.role === 'LOCAL') {
         handleTimeOver();
@@ -3150,6 +3150,14 @@ function startJuiceTimer() {
           executeMovement(autoTarget.r, autoTarget.c, targetFloor);
         }
       }
+      return;
+    }
+    if (timerEl) {
+      timerEl.style.display = 'inline-block';
+      timerEl.innerText = `${turnIcon} ${timeLeft}초`;
+    }
+    if (!isHostView && timeLeft <= 3 && timeLeft > 0) {
+      document.body.style.backgroundColor = '#fecaca';
     }
   }, 1000);
 }
@@ -4126,6 +4134,8 @@ function finishSkillPhase() {
     skillWaitInterval = null;
   }
   state.skillWaitActive = false;
+  state.skillWaitTimeLeft = 0;
+  syncTopTimerDisplay();
   if (state.phase === 'TASER_TARGETING') clearTaserHighlights();
   if (state.phase === 'RAT_CONTROL_TARGETING') clearRatControlHighlights();
   if (state.phase === 'NPC_CONTROL_TARGETING') clearNpcControlHighlights();
@@ -5294,16 +5304,19 @@ function startSkillWaitPhase() {
 
   skillWaitInterval = setInterval(() => {
     state.skillWaitTimeLeft--;
-    syncTopTimerDisplay();
     if (state.skillWaitTimeLeft <= 0) {
+      state.skillWaitTimeLeft = 0;
       state.skillWaitActive = false;
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
+      syncTopTimerDisplay();
 
 
       if (state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING' || state.phase === 'RAT_CONTROL_TARGETING' || state.phase === 'NPC_CONTROL_TARGETING') {
         finishSkillPhase();
       }
+    } else {
+      syncTopTimerDisplay();
     }
   }, 1000);
 }
