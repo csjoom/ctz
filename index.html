@@ -496,14 +496,13 @@ button.btn-confirm-move:active {
 
 <div id="screen-main" class="screen active">
   <div class="menu-box">
-    <h1 style="color:#42a5f5; cursor:pointer;" onclick="openTitleLoginModal()" title="HOST 계정 로그인">🐕 VS 🐈</h1>
+    <h1 style="color:#42a5f5;">🐕 <span style="cursor:pointer;" onclick="openTitleLoginModal()" title="HOST 계정 로그인">VS</span> 🐈</h1>
     <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss & Bark with Rat · 1F & B1</p>
 
 
     <div class="net-box">
       <div class="net-role-tabs">
-        <button id="tab-role-host" class="net-role-tab active" onclick="selectNetRole('HOST')">👑 HOST</button>
-        <button id="tab-role-1p" class="net-role-tab" onclick="selectNetRole('1P')">🐕 1P</button>
+        <button id="tab-role-1p" class="net-role-tab active" onclick="selectNetRole('1P')">🐕 1P</button>
         <button id="tab-role-2p" class="net-role-tab" onclick="selectNetRole('2P')">🐈 2P</button>
       </div>
 
@@ -1004,7 +1003,8 @@ async function triggerTitleGoogleLogin() {
     const provider = new firebase.auth.GoogleAuthProvider();
     const cred = await auth.signInWithPopup(provider);
     const email = (cred.user && cred.user.email) || '로그인 완료';
-    setNetStatus(`✅ 로그인됨: ${email}`);
+    selectNetRole('HOST');
+    setNetStatus(`✅ HOST 로그인됨 (${email}) · [방 개설] 버튼을 누르세요.`);
   } catch (err) {
     if (err && err.code === 'auth/popup-blocked') {
       setNetStatus('❌ 팝업이 차단되었습니다. 브라우저 팝업 허용 후 다시 시도하세요.');
