@@ -694,7 +694,7 @@ button.btn-confirm-move:active {
   <div class="modal" style="border: 3px solid #f59e0b;">
     <h3 style="color:#f59e0b; margin-top:0; font-size:17px;">🎯출제 퀴즈</h3>
     <p id="player-quiz-question" style="font-size: 17px; font-weight:800; margin: 16px 0; color:#1e293b; line-height:1.45; word-break:keep-all;"></p>
-    <p style="font-size:12px; color:#64748b; margin:0;">정답자 판정은 HOST가 진행합니다.</p>
+    <p style="font-size:12px; color:#64748b; margin:0;">정답자 판정은 진행자가 진행합니다.</p>
   </div>
 </div>
 
@@ -773,7 +773,7 @@ function ensureFirebaseInit() {
     return null;
   }
   if (!FIREBASE_CONFIG.databaseURL || FIREBASE_CONFIG.databaseURL.includes('YOUR_PROJECT_ID')) {
-    alert('CONFIG에 본인의 설정값(databaseURL 등)을 먼저 입력해주세요!');
+    alert('본인의 설정값을 먼저 입력해주세요!');
     return null;
   }
   if (!firebase.apps.length) {
@@ -997,15 +997,15 @@ async function triggerTitleGoogleLogin() {
 
 
   try {
-    setNetStatus('Google 로그인 창을 여는 중...');
+    setNetStatus('로그인 창을 여는 중...');
     const provider = new firebase.auth.GoogleAuthProvider();
     const cred = await auth.signInWithPopup(provider);
     const email = (cred.user && cred.user.email) || '로그인 완료';
     selectNetRole('HOST');
-    setNetStatus(`✅ HOST 로그인됨 (${email}) · [방 개설] 버튼을 누르세요.`);
+    setNetStatus(`✅ [방 개설] 버튼을 누르세요.`);
   } catch (err) {
     if (err && err.code === 'auth/popup-blocked') {
-      setNetStatus('❌ 팝업이 차단되었습니다. 브라우저 팝업 허용 후 다시 시도하세요.');
+      setNetStatus('❌ 팝업이 차단되었습니다.');
     } else if (err && err.code === 'auth/popup-closed-by-user') {
       setNetStatus('로그인 창이 닫혔습니다.');
     } else {
@@ -1106,7 +1106,7 @@ async function openHostRoom() {
     net.roomId = desiredId;
     document.getElementById('host-room-id-row').style.display = 'flex';
     document.getElementById('host-room-id-display').value = desiredId;
-    setNetStatus(`✅ 방 개설 완료! 코드: ${desiredId} (1P, 2P 입장을 기다리는 중)`);
+    setNetStatus(`✅ 방 개설 완료! 코드: ${desiredId}`);
     updateHostSlotBadges();
 
 
@@ -1471,10 +1471,10 @@ function updateFloorSwitchUI() {
   const container = document.getElementById('game-map-container');
   if (btn) {
     if (viewedFloor === 1) {
-      btn.innerText = '⬇️ B1 지하';
+      btn.innerText = '⬇️ 지하';
       btn.classList.add('b1-active');
     } else {
-      btn.innerText = '⬆️ 1F 지상';
+      btn.innerText = '⬆️ 지상';
       btn.classList.remove('b1-active');
     }
   }
@@ -3156,7 +3156,7 @@ function updateHUD() {
 
 
   if (state.phase === 'WAIT_QUIZ') {
-    msg.innerText = (net.role === 'HOST') ? "퀴즈 ➡️ 정답자" : "퀴즈 제출 중..";
+    msg.innerText = (net.role === 'HOST') ? "Quiz!" : "퀴즈 제출 중..";
     if (btn) btn.disabled = (net.role === 'HOST');
   } else if (state.phase === 'WAIT_SKILL') {
     msg.innerText = (net.role === 'HOST') ? "스킬 사용 중.." : (isMyActiveTurn() ? "Skill" : "Wait");
@@ -3308,7 +3308,7 @@ function updateSkillsUI() {
   if (isSkillActivePhase && state.currentTeam === 'POLICE' && canUseBiteNow()) {
     taserBtn.style.display = 'block';
     taserBtn.disabled = !allowDogSkill;
-    taserBtn.innerHTML = state.phase === 'TASER_TARGETING' ? `😬물기 실행` : `😬물기`;
+    taserBtn.innerHTML = state.phase === 'TASER_TARGETING' ? `😬물기` : `😬물기`;
   } else {
     taserBtn.style.display = 'none';
     taserBtn.disabled = true;
@@ -3425,7 +3425,7 @@ function executeBiteOnTarget(r, c) {
 
     if (Math.random() < taserAccuracy) {
       playSfx('bites');
-      triggerVFX('stun', '물기!', r, c);
+      triggerVFX('stun', '😭', r, c);
       state.phase = 'ANIMATING';
       updateHUD();
       setTimeout(() => arrestThief(r, c), 350);
