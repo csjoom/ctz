@@ -279,6 +279,9 @@ button.btn-confirm-move:active {
   padding: 5px 16px; border-radius: 30px; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.18);
   display: none; animation: pulse-glow 0.5s infinite alternate; white-space: nowrap;
 }
+#juice-timer.skill-end-btn {
+  cursor: pointer; background: #ef4444; color: #ffffff; border-color: #b91c1c;
+}
 @keyframes pulse-glow { from { transform: scale(1); box-shadow: 0 0 5px rgba(239, 68, 68, 0.4); } to { transform: scale(1.06); box-shadow: 0 0 15px rgba(239, 68, 68, 0.7); } }
 
 
@@ -794,6 +797,7 @@ button.btn-confirm-move:active {
     <button id="btn-skill-grooming" class="btn-skill-grooming" style="display:none;" disabled onclick="requestAction('SKILL_GROOMING')">🧶놀기</button>
     <button id="btn-skill-disguise" class="btn-skill" style="display:none;" disabled onclick="requestAction('SKILL_DISGUISE')">🌳위장</button>
     <button id="btn-skill-control" class="btn-skill-control" style="display:none;" disabled onclick="requestAction('SKILL_CONTROL')">🕹️조종</button>
+    <button id="btn-end-turn" style="display:none; background:#64748b; color:#ffffff; box-shadow:0 4px 0 #475569;" disabled onclick="requestAction('END_TURN')">턴종료</button>
     <button id="btn-confirm-move" class="btn-confirm-move" style="display:none;" onclick="requestAction('CONFIRM_MOVE')" disabled>🚀이동</button>
     <button id="btn-open-quiz" class="btn-quiz-fab" onclick="openQuiz()" disabled>💡 퀴즈 출제하기</button>
   </div>
@@ -1993,22 +1997,22 @@ function canCurrentUserControlTeam(team) {
 
 
 
-function canUseSkillTimerAsEndTurn() {
-  if (net.role !== '1P' && net.role !== '2P') return false;
-  const isSkillTimerPhase =
-    state.phase === 'WAIT_SKILL' ||
-    state.phase === 'TASER_TARGETING' ||
-    state.phase === 'RAT_CONTROL_TARGETING' ||
-    state.phase === 'NPC_CONTROL_TARGETING';
-  if (!isSkillTimerPhase) return false;
-  return canCurrentUserControlTeam(state.currentTeam);
+function isSkillActionPhase() {
+  return state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING';
 }
 
 
 
 
 function handleJuiceTimerClick() {
-  if (!canUseSkillTimerAsEndTurn()) return;
+  if (!isSkillActionPhase()) return;
+  if (net.role === 'HOST') return;
+  if (net.role === '1P' || net.role === '2P') {
+    if (!canCurrentUserControlTeam(state.currentTeam)) return;
+    endTurnByPlayer();
+    sendToHost({ type: 'PLAYER_ACTION', action: 'END_TURN' });
+    return;
+  }
   requestAction('END_TURN');
 }
 
@@ -3769,6 +3773,26 @@ function updateMoveConfirmButton() {
     moveBtn.style.display = 'none';
     moveBtn.disabled = true;
   }
+
+
+  const endTurnBtn = document.getElementById('btn-end-turn');
+  if (endTurnBtn) {
+    const isPlayerRole = (net.role === '1P' || net.role === '2P');
+    const canEndThisTurn =
+      (state.phase === 'MOVE' && canCurrentUserControlTeam(state.currentTeam)) ||
+      (state.phase === 'RAT_CONTROL_TARGETING' && (net.role === '2P' || net.role === 'LOCAL')) ||
+      (state.phase === 'NPC_CONTROL_TARGETING' && (net.role === '1P' || net.role === 'LOCAL')) ||
+      ((state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING') && canCurrentUserControlTeam(state.currentTeam));
+
+
+    if (isPlayerRole && canEndThisTurn) {
+      endTurnBtn.style.display = 'inline-block';
+      endTurnBtn.disabled = false;
+    } else {
+      endTurnBtn.style.display = 'none';
+      endTurnBtn.disabled = true;
+    }
+  }
 }
 
 
@@ -3780,9 +3804,9 @@ function syncTopTimerDisplay() {
   if (hostTimerEl) hostTimerEl.style.display = 'none';
   if (!timerEl) return;
 
-  const canEndByTimer = canUseSkillTimerAsEndTurn();
-  timerEl.style.cursor = canEndByTimer ? 'pointer' : 'default';
-  timerEl.style.pointerEvents = canEndByTimer ? 'auto' : 'none';
+
+  const skillButtonMode = isSkillActionPhase();
+  timerEl.classList.toggle('skill-end-btn', skillButtonMode);
 
 
   if (state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING' || state.phase === 'RAT_CONTROL_TARGETING' || state.phase === 'NPC_CONTROL_TARGETING') {
@@ -3792,7 +3816,7 @@ function syncTopTimerDisplay() {
     }
     const sec = Math.max(1, state.skillWaitTimeLeft);
     timerEl.style.display = 'inline-block';
-    timerEl.innerText = `${sec}`;
+    timerEl.innerText = skillButtonMode ? `턴종료 (${sec})` : `${sec}`;
     return;
   }
 
@@ -6046,19 +6070,10 @@ async function moveMadDogNPC() {
 
 
 
-
-
-
-
   if (bubble) {
     bubble.style.display = 'block';
     bubble.innerText = dog.isScared ? '😭' : (isBuffed ? '😡' : '찍찍!');
   }
-
-
-
-
-
 
 
 
@@ -6420,54 +6435,52 @@ function handlePostMoveEvents(r, c) {
     }
   } else if (state.currentTeam === 'THIEF') {
     let b = state.buildings.find(x => x.r === r && x.c === c && (x.floor || 0) === curFloor);
-    if (b && b.hasJewel) {
-      b.hasJewel = false;
-      state.jewelsFound++;
-      triggerVFX('jewel', '+1 🍖', r, c);
-      actionDelay = 700;
+    if (b) {
+      if (b.hasJewel) {
+        b.hasJewel = false;
+        state.jewelsFound++;
+        triggerVFX('jewel', '+1 🍖', r, c);
+        updateHUD();
+        actionDelay = 400;
 
 
 
 
-      const spawnRat = (state.jewelsFound === 1 && !state.madDog.active);
-      const spawnNpc = (state.jewelsFound === 2 && !state.policeNpc.active);
-      if (spawnRat) spawnMadDog();
-      if (spawnNpc) state.policeNpc.active = true;
+        let spawnRat = false;
+        let spawnNpc = false;
+        let ratR = 4, ratC = 4;
 
 
 
 
-      applyCriticalEventState('MEAT_GAINED', {
-        jewelsFound: state.jewelsFound,
-        r,
-        c,
-        floor: curFloor,
-        spawnRat,
-        ratR: state.madDog.r,
-        ratC: state.madDog.c,
-        spawnNpc
-      }, true);
-
-
-
-
-      if (spawnRat) {
-        openedEventModal = true;
-        showEventModal("🚨", `<b>🐁등장</b>`, () => {});
-      }
-      if (spawnNpc) {
-        openedEventModal = true;
-        showEventModal("🚨", `<b>🐩등장</b>`, () => {
+        if (state.jewelsFound === 1 && !state.madDog.active) {
+          spawnMadDog();
+          spawnRat = true;
+          ratR = state.madDog.r;
+          ratC = state.madDog.c;
+        }
+        if (state.jewelsFound === 2 && !state.policeNpc.active) {
           spawnPoliceNpc();
-          applyCriticalEventState('MEAT_GAINED', {
-            jewelsFound: state.jewelsFound,
-            spawnNpc: true
-          }, true);
-        });
+          spawnNpc = true;
+        }
+
+
+
+
+        applyCriticalEventState('MEAT_GAINED', {
+          jewelsFound: state.jewelsFound,
+          r,
+          c,
+          floor: curFloor,
+          spawnRat,
+          spawnNpc,
+          ratR,
+          ratC
+        }, true);
+      } else {
+        triggerVFX('jewel', 'Nothing...', r, c);
+        actionDelay = 300;
       }
-    } else if (b && !b.hasJewel) {
-      triggerVFX('jewel', '꽝!', r, c);
-      actionDelay = 400;
     }
   }
 
@@ -6485,10 +6498,75 @@ function handlePostMoveEvents(r, c) {
 
 
 
+function checkWinAndTransition() {
+  if (postMoveCheckTimer) {
+    clearTimeout(postMoveCheckTimer);
+    postMoveCheckTimer = null;
+  }
+  if (state.thiefLives <= 0) {
+    if (net.role === 'HOST') {
+      broadcastToPlayers({ type: 'RESULT_MODAL', title: '🐕 승리!', color: '#38bdf8', desc: '🐈 3회 소진!' });
+    }
+    showResultPopup('🐕 승리!', '#38bdf8', '🐈 3회 소진!');
+    return;
+  }
+  if (state.jewelsFound >= 3) {
+    if (net.role === 'HOST') {
+      broadcastToPlayers({ type: 'RESULT_MODAL', title: '🐈 승리!', color: '#ef4444', desc: '🍖 3개 획득!' });
+    }
+    showResultPopup('🐈 승리!', '#ef4444', '🍖 3개 획득!');
+    return;
+  }
+
+
+
+
+  if (state.turnStage === 'WINNER_MOVE') {
+    state.turnStage = 'WINNER_SKILL';
+    if (hasAvailableSkillsForCurrentTeam()) {
+      startSkillWaitPhase();
+    } else {
+      state.turnStage = 'LOSER_MOVE';
+      startRollDice(state.loserTeam, false);
+    }
+    syncGameStateToPlayers();
+    return;
+  }
+
+
+
+
+  if (state.turnStage === 'LOSER_MOVE') {
+    advanceTurnSequenceAfterStep();
+    return;
+  }
+
+
+
+
+  if (state.isWinnerTurn) {
+    if (hasAvailableSkillsForCurrentTeam()) {
+      startSkillWaitPhase();
+    } else {
+      startRollDice(state.loserTeam, false);
+    }
+    syncGameStateToPlayers();
+  } else {
+    state.skillUsedThisTurn = false;
+    state.currentTeam = null;
+    state.phase = 'WAIT_QUIZ';
+    updateHUD();
+    syncGameStateToPlayers();
+  }
+}
+
+
+
+
 function startSkillWaitPhase() {
   state.phase = 'WAIT_SKILL';
   state.skillWaitActive = true;
-  state.skillWaitTimeLeft = 7;
+  state.skillWaitTimeLeft = 10;
   updateHUD();
 
 
@@ -6511,7 +6589,17 @@ function startSkillWaitPhase() {
       state.skillWaitActive = false;
       syncTopTimerDisplay();
       if (state.phase === 'TASER_TARGETING') clearTaserHighlights();
-      finishSkillPhase();
+      if (state.turnStage === 'WINNER_SKILL') {
+        state.turnStage = 'LOSER_MOVE';
+        startRollDice(state.loserTeam, false);
+      } else if (state.isWinnerTurn) {
+        startRollDice(state.loserTeam, false);
+      } else {
+        state.skillUsedThisTurn = false;
+        state.phase = 'WAIT_QUIZ';
+        updateHUD();
+      }
+      syncGameStateToPlayers();
     }
   }, 1000);
 }
@@ -6519,42 +6607,17 @@ function startSkillWaitPhase() {
 
 
 
-function checkWinAndTransition() {
-  if (postMoveCheckTimer) {
-    clearTimeout(postMoveCheckTimer);
-    postMoveCheckTimer = null;
-  }
-  stopJuiceTimer();
-  updateHUD();
-
-
-
-
-  if (state.jewelsFound >= 3) {
-    showResultPopup("🐈 승리!", "#ef4444", "3개의 🍖을 획득.");
-    return;
-  }
-  if (state.thiefLives <= 0) {
-    showResultPopup("🐕 승리!", "#3b82f6", "모든 🐈를 잡았습니다!");
-    return;
-  }
-
-
-
-
-  advanceTurnSequenceAfterStep();
-}
-
-
-
-
 function showResultPopup(title, color, desc) {
-  if (net.role === 'HOST') {
-    broadcastToPlayers({ type: 'RESULT_MODAL', title, color, desc });
+  stopJuiceTimer();
+  if (skillWaitInterval) {
+    clearInterval(skillWaitInterval);
+    skillWaitInterval = null;
   }
-  const titleEl = document.getElementById('result-title');
-  titleEl.innerText = title;
-  titleEl.style.color = color;
+  state.skillWaitActive = false;
+  syncTopTimerDisplay();
+  let t = document.getElementById('result-title');
+  t.innerText = title;
+  t.style.color = color;
   document.getElementById('result-desc').innerText = desc;
   document.getElementById('modal-result').style.display = 'flex';
 }
@@ -6562,232 +6625,28 @@ function showResultPopup(title, color, desc) {
 
 
 
-function registerBuiltInMapPreset(presetKey, label, groundGrid, undergroundGrid) {
-  MAP_PRESETS[presetKey] = groundGrid.map(row => [...row]);
-  UNDERGROUND_PRESETS[presetKey] = undergroundGrid.map(row => [...row]);
-  refreshMapSelectOptions();
-}
-
-
-
-
-registerBuiltInMapPreset(
-  'canal',
-  '🌉 운하 도시',
-  [
-    [2,0,0,0,5,0,0,0,0,0],
-    [0,1,0,0,5,0,6,0,4,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,4,0,0,5,0,0,0,1,0],
-    [0,0,7,0,5,0,7,0,0,0],
-    [0,0,0,0,5,0,0,0,0,0],
-    [0,6,0,0,5,0,0,4,0,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,4,0,1,5,0,6,0,0,0],
-    [0,0,0,0,5,0,0,0,0,3]
-  ],
-  [
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,4,8,8,8,8,8,8,4,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,1,8,8,6,8,8,8],
-    [8,8,7,8,8,8,7,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,6,8,8,1,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,4,8,8,8,8,8,8,4,8],
-    [8,8,8,8,8,8,8,8,8,8]
-  ]
-);
-
-
-
-
-registerBuiltInMapPreset(
-  'maze',
-  '🌲 미로 숲',
-  [
-    [2,0,4,0,0,0,4,0,0,0],
-    [0,0,4,0,4,0,4,0,4,0],
-    [0,4,4,0,4,1,0,0,4,0],
-    [0,0,0,0,4,4,4,0,0,0],
-    [4,4,0,6,0,0,0,0,4,4],
-    [0,0,0,4,4,0,1,0,0,0],
-    [0,4,0,0,0,0,4,4,0,0],
-    [0,4,0,4,0,7,0,0,0,4],
-    [0,0,0,4,0,4,4,6,0,0],
-    [0,4,0,0,0,0,0,0,0,3]
-  ],
-  [
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,4,8,4,8,4,8,4,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,6,8,8,8,1,8,8,8],
-    [8,8,8,8,4,4,8,8,8,8],
-    [8,8,8,8,4,4,8,8,8,8],
-    [8,8,1,8,8,8,6,8,8,8],
-    [8,8,8,8,8,7,8,8,8,8],
-    [8,4,8,4,8,4,8,4,8,8],
-    [8,8,8,8,8,8,8,8,8,8]
-  ]
-);
-
-
-
-
-registerBuiltInMapPreset(
-  'crossroads',
-  '🚦 십자 교차로',
-  [
-    [2,0,0,0,0,0,0,0,0,0],
-    [0,1,0,4,0,0,4,0,6,0],
-    [0,0,0,4,0,0,4,0,0,0],
-    [0,4,4,4,0,0,4,4,4,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,4,4,4,0,0,4,4,4,0],
-    [0,0,0,4,0,0,4,0,0,0],
-    [0,6,0,4,0,0,4,0,1,0],
-    [0,0,0,0,0,0,0,0,0,3]
-  ],
-  [
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,7,8,8,8,8,7,8,8],
-    [8,8,8,8,1,6,8,8,8,8],
-    [8,8,8,8,5,5,8,8,8,8],
-    [8,8,8,8,5,5,8,8,8,8],
-    [8,8,8,8,6,1,8,8,8,8],
-    [8,8,7,8,8,8,8,7,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8]
-  ]
-);
-
-
-
-
-registerBuiltInMapPreset(
-  'forest',
-  '🌳 호수 공원',
-  [
-    [2,0,0,0,0,0,0,0,0,0],
-    [0,4,0,0,1,0,0,0,4,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,0,0,5,5,5,5,0,0,0],
-    [0,6,0,5,5,5,5,0,1,0],
-    [0,0,0,5,5,5,5,0,0,0],
-    [0,0,0,5,5,5,5,0,0,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,4,0,0,0,6,0,0,4,0],
-    [0,0,0,0,0,0,0,0,0,3]
-  ],
-  [
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,8,7,8,8,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,8,1,6,8,8,8,8],
-    [8,8,8,8,6,1,8,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,8,8,7,8,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8]
-  ]
-);
-
-
-
-
-registerBuiltInMapPreset(
-  'fortress',
-  '🏰 요새 지대',
-  [
-    [2,0,0,0,0,0,0,0,0,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,0,4,4,0,0,4,4,0,0],
-    [0,0,4,1,0,0,6,4,0,0],
-    [0,0,0,0,7,0,0,0,0,0],
-    [0,0,0,0,0,7,0,0,0,0],
-    [0,0,4,6,0,0,1,4,0,0],
-    [0,0,4,4,0,0,4,4,0,0],
-    [0,0,0,0,0,0,0,0,0,0],
-    [0,0,0,0,0,0,0,0,0,3]
-  ],
-  [
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,4,8,8,8,8,8,8,4,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,8,8,6,8,8,1,8,8,8],
-    [8,8,8,8,7,8,8,8,8,8],
-    [8,8,8,8,8,7,8,8,8,8],
-    [8,8,8,1,8,8,6,8,8,8],
-    [8,8,8,8,8,8,8,8,8,8],
-    [8,4,8,8,8,8,8,8,4,8],
-    [8,8,8,8,8,8,8,8,8,8]
-  ]
-);
-
-
-
-
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.4,
+  quizBonusChance: 0.45,
   dogTaser: {
-    ratScareChance: 0.5,
-    catHitProtected: 0.3,
-    catHitNormal: 0.9
+    catHitNormal: 0.65,
+    catHitProtected: 0.35,
+    ratScareChance: 0.55
   },
-  policeNpcHitChance: 0.7,
-  ratCalmDownChance: 0.5,
-  ratControlledStepWeights: [0.35, 0.35, 0.25, 0.05],
+  policeNpcHitChance: 0.50,
+  ratCalmDownChance: 0.40,
+  ratControlledStepWeights: [0.30, 0.25, 0.15, 0.10, 0.10, 0.10],
   ratBite: {
-    targetPoliceChanceWhenBoth: 0.5,
-    controlledPolice: {
-      missEnraged: 0.05,
-      missNormal: 0.2,
-      stunEndEnraged: 0.525,
-      stunEndNormal: 0.6
-    },
-    normalPolice: {
-      hitEnraged: 0.7,
-      hitNormal: 0.5,
-      stunEnraged: 0.35,
-      stunNormal: 0.25
-    },
-    catStun: {
-      enraged: 0.4,
-      normal: 0.25
-    }
+    targetPoliceChanceWhenBoth: 0.50,
+    normalPolice: { hitNormal: 0.70, stunNormal: 0.35, hitEnraged: 0.85, stunEnraged: 0.45 },
+    controlledPolice: { missNormal: 0.30, stunEndNormal: 0.65, missEnraged: 0.15, stunEndEnraged: 0.55 },
+    catStun: { normal: 0.60, enraged: 0.80 }
   }
 };
 
 
 
 
-function wrapDiceModalWithPlayerSync(fnName) {
-  const orig = window[fnName];
-  if (typeof orig !== 'function') return;
-  window[fnName] = function(...args) {
-    const res = orig.apply(this, args);
-    syncGameStateToPlayers();
-    return res;
-  };
-}
-
-
-
-
-['confirmDice', 'resolveQuiz', 'passQuiz'].forEach(wrapDiceModalWithPlayerSync);
-
-
-
-
-document.addEventListener('DOMContentLoaded', () => {
-  const playerRoleTabs = document.getElementById('player-net-panel');
-  if (playerRoleTabs) playerRoleTabs.style.display = 'block';
-  selectNetRole('1P');
-});
+updateHUD();
 </script>
 </body>
 </html>
