@@ -3125,7 +3125,7 @@ function syncTopTimerDisplay() {
     const sec = Math.max(1, state.moveTimerTimeLeft);
     const turnIcon = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
     timerEl.style.display = 'inline-block';
-    timerEl.innerText = `${turnIcon} ${sec}초`;
+    timerEl.innerText = `${sec}`;
     return;
   }
 
