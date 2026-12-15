@@ -501,7 +501,7 @@ button.btn-confirm-move:active {
 
 
     <div class="net-box">
-      <div id="host-net-panel">
+      <div id="host-net-panel" style="display:none;">
         <div class="net-row">
           <input type="text" id="host-room-input" class="net-input" placeholder="Code">
           <button id="btn-open-room" class="btn-green" onclick="openHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">방 개설</button>
@@ -518,6 +518,10 @@ button.btn-confirm-move:active {
 
 
       <div id="player-net-panel" style="display:none;">
+        <div class="net-role-tabs">
+          <button id="tab-role-1p" class="net-role-tab active" onclick="selectNetRole('1P')">🐕 1P</button>
+          <button id="tab-role-2p" class="net-role-tab" onclick="selectNetRole('2P')">🐈 2P</button>
+        </div>
         <div class="net-row">
           <input type="text" id="join-host-id" class="net-input" placeholder="Code">
           <button id="btn-join-room" class="btn-green" onclick="joinHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">Enter</button>
@@ -529,7 +533,7 @@ button.btn-confirm-move:active {
     </div>
 
 
-    <div id="host-map-quiz-box">
+    <div id="host-map-quiz-box" style="display:none;">
       <div class="theme-selector-box">
         <label>🗺️ 작전 구역 테마 선택</label>
         <div class="theme-select-row">
@@ -929,7 +933,7 @@ function playSyncedDiceSpin(frames = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4], finalResult
 
 function selectNetRole(role) {
   net.role = role;
-  ['HOST', '1P', '2P'].forEach(r => {
+  ['1P', '2P'].forEach(r => {
     const el = document.getElementById(`tab-role-${r.toLowerCase()}`);
     if (el) el.classList.toggle('active', r === role);
   });
@@ -1223,6 +1227,12 @@ async function joinHostRoom() {
     net.roomId = hostId;
     net.role = assigned;
     net.hostConn = { open: true };
+
+
+    ['1P', '2P'].forEach(r => {
+      const el = document.getElementById(`tab-role-${r.toLowerCase()}`);
+      if (el) el.classList.toggle('active', r === assigned);
+    });
 
 
     const teamText = assigned === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
@@ -1960,6 +1970,10 @@ function handleClientReceivedData(payload) {
     }
   } else if (payload.type === 'ASSIGN_ROLE') {
     net.role = payload.role;
+    ['1P', '2P'].forEach(r => {
+      const el = document.getElementById(`tab-role-${r.toLowerCase()}`);
+      if (el) el.classList.toggle('active', r === payload.role);
+    });
     const teamText = payload.role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
     setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${payload.roomId}) 게임을 시작할 때까지 대기하세요.`);
   } else if (payload.type === 'ROOM_FULL') {
@@ -5342,12 +5356,19 @@ function showResultPopup(title, color, desc) {
 
 
 function checkWinAndTransition() {
+  if (postMoveCheckTimer) {
+    clearTimeout(postMoveCheckTimer);
+    postMoveCheckTimer = null;
+  }
+  updateHUD();
+
+
   if (state.thiefLives <= 0) {
-    showResultPopup("🐕 승리!", "#60a5fa", "🐕소대가 모든 🐈을 제압했습니다!");
+    showResultPopup('🐕 승리!', '#60a5fa', '');
     return;
   }
   if (state.jewelsFound >= 3) {
-    showResultPopup("🐈 승리!", "#f87171", "🐈연합이 도시의 모든 🍖를 확보했습니다!");
+    showResultPopup('🐈 승리!', '#f87171', '모든 🍖 탈취 완료!');
     return;
   }
 
@@ -5361,6 +5382,8 @@ function startSkillWaitPhase() {
   state.skillWaitActive = true;
   state.skillWaitTimeLeft = 10;
   updateHUD();
+
+
   if (skillWaitInterval) clearInterval(skillWaitInterval);
   skillWaitInterval = setInterval(() => {
     if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') {
@@ -5376,51 +5399,64 @@ function startSkillWaitPhase() {
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
       state.skillWaitActive = false;
-      state.skillWaitTimeLeft = 0;
       syncTopTimerDisplay();
       if (state.phase === 'TASER_TARGETING') {
         clearTaserHighlights();
       }
-      finishSkillPhase();
+      if (state.turnStage === 'WINNER_SKILL') {
+        state.turnStage = 'LOSER_MOVE';
+        startRollDice(state.loserTeam, false);
+        syncGameStateToPlayers();
+      } else if (state.isWinnerTurn) {
+        startRollDice(state.loserTeam, false);
+        syncGameStateToPlayers();
+      } else {
+        state.skillUsedThisTurn = false;
+        state.phase = 'WAIT_QUIZ';
+        updateHUD();
+        syncGameStateToPlayers();
+      }
     }
   }, 1000);
 }
 
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.3,
-  randomEventChance: 0.3,
-  ratCalmDownChance: 0.4,
+  quizBonusChance: 0.2,
+  randomEventChance: 0.1,
+  policeNpcHitChance: 0.25,
+  ratCalmDownChance: 0.35,
+  ratControlledStepWeights: [0.3, 0.2, 0.2, 0.1, 0.1, 0.1],
   dogTaser: {
     ratScareChance: 0.5,
-    catHitProtected: 0.5,
-    catHitNormal: 0.8
+    catHitProtected: 0.2,
+    catHitNormal: 0.4
   },
-  policeNpcHitChance: 0.6,
   ratBite: {
-    targetPoliceChanceWhenBoth: 0.5,
+    targetPoliceChanceWhenBoth: 0.65,
     controlledPolice: {
       missNormal: 0.2,
-      stunEndNormal: 0.5,
       missEnraged: 0.1,
-      stunEndEnraged: 0.45
+      stunEndNormal: 0.4,
+      stunEndEnraged: 0.35
     },
     normalPolice: {
-      hitNormal: 0.7,
-      stunNormal: 0.3,
+      hitNormal: 0.65,
       hitEnraged: 0.85,
-      stunEnraged: 0.45
+      stunNormal: 0.15,
+      stunEnraged: 0.25
     },
     catStun: {
-      normal: 0.5,
-      enraged: 0.75
+      normal: 0.4,
+      enraged: 0.6
     }
-  },
-  ratControlledStepWeights: [0.32, 0.26, 0.18, 0.12, 0.08, 0.04]
+  }
 };
 
 
-selectNetRole('1P');
+(function initDefaultParticipantRole() {
+  selectNetRole('1P');
+})();
 </script>
 </body>
 </html>
