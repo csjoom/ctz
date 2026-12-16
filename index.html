@@ -2652,7 +2652,7 @@ function updateMoveConfirmButton() {
   if (state.phase === 'MOVE' && state.movableCells.length > 0) {
     moveBtn.style.display = 'inline-block';
     moveBtn.disabled = !selectedMoveTarget || !canAct;
-    moveBtn.innerText = selectedMoveTarget ? `🐾이동(${getFloorLabel(selectedMoveTarget.floor || 0)})` : '🎯선택';
+    moveBtn.innerText = selectedMoveTarget ? `🐾이동})` : '🎯선택';
   } else if (state.phase === 'RAT_CONTROL_TARGETING' && ratControlTargets.length > 0) {
     moveBtn.style.display = 'inline-block';
     moveBtn.disabled = !selectedRatTarget || !canAct;
@@ -2701,7 +2701,7 @@ function updateHUD() {
   } else if (state.phase === 'MOVE' || state.phase === 'ANIMATING') {
     const tName = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
     msg.innerText = state.phase === 'MOVE'
-      ? `${tName}턴 (${getFloorLabel(viewedFloor)})`
+      ? `${tName}`
       : `${tName}`;
     if (btn) btn.disabled = true;
   } else if (state.phase === 'TASER_TARGETING') {
@@ -4653,7 +4653,7 @@ function checkWinAndTransition() {
 }
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.7,
+  quizBonusChance: 0.03,
   randomEventChance: 0.7,
   policeNpcHitChance: 0.4,
   ratCalmDownChance: 0.25,
