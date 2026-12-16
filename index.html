@@ -448,20 +448,19 @@ button.btn-confirm-move:active {
 
 <div id="screen-main" class="screen active">
   <div class="menu-box">
-    <h1 style="color:#42a5f5; cursor:pointer;" onclick="triggerTitleGoogleLogin()" title="Google 로그인">🐕 VS 🐈</h1>
-    <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss & Bark with Rat · 1F & B1</p>
+    <h1 style="color:#42a5f5;">🐕 <span id="title-vs-trigger" style="cursor:pointer;" onclick="openHostSecretModal()" title="VS">VS</span> 🐈</h1>
+    <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss & Bark with Rat</p>
 
     <div class="net-box">
-      <div class="net-role-tabs">
-        <button id="tab-role-host" class="net-role-tab active" onclick="selectNetRole('HOST')">👑 HOST</button>
+      <div class="net-role-tabs" id="net-role-tabs-bar">
         <button id="tab-role-1p" class="net-role-tab" onclick="selectNetRole('1P')">🐕 1P</button>
         <button id="tab-role-2p" class="net-role-tab" onclick="selectNetRole('2P')">🐈 2P</button>
       </div>
 
-      <div id="host-net-panel">
+      <div id="host-net-panel" style="display:none;">
         <div class="net-row">
-          <input type="text" id="host-room-input" class="net-input" placeholder="Code">
-          <button id="btn-open-room" class="btn-green" onclick="openHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">방 개설</button>
+          <input type="text" id="host-room-input" class="net-input" placeholder="code.">
+          <button id="btn-open-room" class="btn-green" onclick="openHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">방개설</button>
         </div>
         <div class="net-row" id="host-room-id-row" style="display:none;">
           <input type="text" id="host-room-id-display" class="net-input" readonly>
@@ -473,7 +472,7 @@ button.btn-confirm-move:active {
         </div>
       </div>
 
-      <div id="player-net-panel" style="display:none;">
+      <div id="player-net-panel">
         <div class="net-row">
           <input type="text" id="join-host-id" class="net-input" placeholder="Code">
           <button id="btn-join-room" class="btn-green" onclick="joinHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">Enter</button>
@@ -483,9 +482,9 @@ button.btn-confirm-move:active {
       <div id="net-status-text" class="net-status">🐕 or 🐈 select</div>
     </div>
 
-    <div id="host-map-quiz-box">
+    <div id="host-map-quiz-box" style="display:none;">
       <div class="theme-selector-box">
-        <label>🗺️ 작전 구역 테마 선택 (1F + B1 지하 포함)</label>
+        <label>🗺️ 작전 구역 테마 선택</label>
         <div class="theme-select-row">
           <select id="map-theme-select" onchange="updateDeleteMapBtn()">
             <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
@@ -498,6 +497,19 @@ button.btn-confirm-move:active {
       <button class="btn-blue" onclick="changeScreen('screen-quiz')" style="width:100%; margin:4px 0;">퀴즈 구성</button>
       <button class="btn-green" onclick="openMapEditor()" style="width:100%; margin:4px 0;">🛠️ 맵 만들기</button>
       <button id="btn-start-match" onclick="startMatchFromMain()" style="width:100%; margin:4px 0;">전술 매치 시작</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-host-secret" class="modal-overlay">
+  <div class="modal" style="max-width: 340px;">
+    <h3 style="margin-top:0; color:#2563eb; font-size:16px;">HOST 인증</h3>
+    <div class="net-row" style="margin-top:12px;">
+      <input type="password" id="host-secret-input" class="net-input" placeholder="인증 코드 입력" onkeydown="if(event.key==='Enter') submitHostSecretCode()">
+    </div>
+    <div style="display:flex; gap:6px; margin-top:12px;">
+      <button class="btn-green" onclick="submitHostSecretCode()" style="flex:1; margin:0;">제출</button>
+      <button onclick="closeHostSecretModal()" style="flex:1; margin:0; background:#cbd5e1; color:#334155; box-shadow:0 4px 0 #94a3b8;">취소</button>
     </div>
   </div>
 </div>
@@ -532,8 +544,8 @@ button.btn-confirm-move:active {
         <button class="btn-green" onclick="saveCustomMapToSelect()" style="padding:9px 14px; margin:0; font-size:13px;">💾저장</button>
         <button class="btn-purple" onclick="exportCustomMapJson()" style="padding:9px 14px; margin:0; font-size:13px;">📤내보내기</button>
         <div class="editor-floor-tabs">
-          <button id="editor-floor-0" class="editor-floor-btn active" onclick="setEditorFloor(0)">⬆️ 1F 지상</button>
-          <button id="editor-floor-1" class="editor-floor-btn" onclick="setEditorFloor(1)">⬇️ B1 지하</button>
+          <button id="editor-floor-0" class="editor-floor-btn active" onclick="setEditorFloor(0)">⬆️ 지상</button>
+          <button id="editor-floor-1" class="editor-floor-btn" onclick="setEditorFloor(1)">⬇️ 지하</button>
         </div>
         <div class="editor-saved-mgr" title="저장된 커스텀 맵 목록 관리">
           <select id="editor-saved-map-select" class="editor-saved-select" onchange="loadCustomMapIntoEditor()">
@@ -566,20 +578,20 @@ button.btn-confirm-move:active {
 
 <div id="screen-game" class="screen">
   <div class="hud">
-    <div class="hud-box" style="color:#ef4444;">🐈: <span id="hud-thief">3</span> <span id="hud-cat-floor" style="font-size:11px; color:#64748b;">(1F)</span></div>
+    <div class="hud-box" style="color:#ef4444;">🐈: <span id="hud-thief">3</span></div>
     <div class="hud-center">
-      <span id="sys-msg">게임을 준비 중입니다...</span>
+      <span id="sys-msg">준비 중...</span>
       <div id="juice-timer">⏳10초</div>
     </div>
-    <div class="hud-box" style="color:#0284c7;">🍖: <span id="hud-jewel">0</span> / 3 <span id="hud-dog-floor" style="font-size:11px; color:#64748b;">(1F)</span></div>
+    <div class="hud-box" style="color:#0284c7;">🍖: <span id="hud-jewel">0</span> / 3</div>
   </div>
 
   <div class="zoom-fixed-container">
     <div class="zoom-ctrl-box">
-      <button id="btn-toggle-floor" class="btn-floor-switch" onclick="toggleViewedFloor()" title="지상(1F) / 지하(B1) 전환">⬆️ 1F 지상</button>
-      <button class="btn-zoom" onclick="adjustBoardZoom(-0.1)" title="게임판 축소">➖</button>
+      <button id="btn-toggle-floor" class="btn-floor-switch" onclick="toggleViewedFloor()" title="지상(1F) / 지하(B1) 전환">⬆️ 지상</button>
+      <button class="btn-zoom" onclick="adjustBoardZoom(-0.1)" title="축소">➖</button>
       <span id="zoom-label">100%</span>
-      <button class="btn-zoom" onclick="adjustBoardZoom(0.1)" title="게임판 확대">➕</button>
+      <button class="btn-zoom" onclick="adjustBoardZoom(0.1)" title="확대">➕</button>
     </div>
   </div>
 
@@ -593,11 +605,11 @@ button.btn-confirm-move:active {
     <button id="btn-skill-disguise" class="btn-skill" style="display:none;" disabled onclick="requestAction('SKILL_DISGUISE')">🌳위장</button>
     <button id="btn-skill-control" class="btn-skill-control" style="display:none;" disabled onclick="requestAction('SKILL_CONTROL')">🕹️조종</button>
     <button id="btn-confirm-move" class="btn-confirm-move" style="display:none;" onclick="requestAction('CONFIRM_MOVE')" disabled>🚀이동</button>
-    <button id="btn-open-quiz" class="btn-quiz-fab" onclick="openQuiz()" disabled>💡 퀴즈 출제하기</button>
+    <button id="btn-open-quiz" class="btn-quiz-fab" onclick="openQuiz()" disabled>💡 출제</button>
   </div>
 
   <div id="host-ctrl-bar" class="host-ctrl-bar">
-    <button id="btn-host-submit-quiz" class="btn-amber" onclick="openQuiz()">📝 퀴즈 제출</button>
+    <button id="btn-host-submit-quiz" class="btn-amber" onclick="openQuiz()">💡 퀴즈</button>
     <span id="host-judge-group" style="display:none; align-items:center; gap:4px; width: 100%">
       <button class="btn-blue" onclick="resolveQuiz('POLICE')">🐕 정답</button>
       <button class="btn-red" onclick="resolveQuiz('THIEF')">🐈 정답</button>
@@ -614,7 +626,7 @@ button.btn-confirm-move:active {
 
 <div id="modal-player-quiz">
   <div class="modal" style="border: 3px solid #f59e0b;">
-    <h3 style="color:#f59e0b; margin-top:0; font-size:17px;">🎯출제 퀴즈</h3>
+    <h3 style="color:#f59e0b; margin-top:0; font-size:17px;">🎯퀴즈</h3>
     <p id="player-quiz-question" style="font-size: 17px; font-weight:800; margin: 16px 0; color:#1e293b; line-height:1.45; word-break:keep-all;"></p>
     <p style="font-size:12px; color:#64748b; margin:0;">정답자 판정은 HOST가 진행합니다.</p>
   </div>
@@ -626,12 +638,12 @@ button.btn-confirm-move:active {
     <p id="quiz-question" style="font-size: 16px; font-weight:700; margin: 15px 0; color:#1e293b; line-height:1.4; word-break:keep-all;"></p>
     <div class="secret-answer-box">
       <div id="secret-wrapper">
-        <button id="btn-reveal" onclick="revealAnswer()" style="padding:4px 10px; font-size:12px; background:#94a3b8; box-shadow:0 2px 0 #64748b;">정답 보기</button>
+        <button id="btn-reveal" onclick="revealAnswer()" style="padding:4px 10px; font-size:12px; background:#94a3b8; box-shadow:0 2px 0 #64748b;">정답</button>
         <span id="secret-text" class="secret-hidden" style="display:none;"></span>
       </div>
     </div>
     <div class="modal-btns">
-      <button class="btn-green" onclick="pushQuizToPlayers()">📤 1P·2P에게 퀴즈 제출하기</button>
+      <button class="btn-green" onclick="pushQuizToPlayers()">📤 퀴즈 전송</button>
       <button class="btn-blue" onclick="resolveQuiz('POLICE')">🐕소대 정답</button>
       <button class="btn-red" onclick="resolveQuiz('THIEF')">🐈연합 정답</button>
       <button onclick="passQuiz()" style="background:#cbd5e1; color:#334155; box-shadow: 0 4px 0 #94a3b8;">PASS!</button>
@@ -653,7 +665,7 @@ button.btn-confirm-move:active {
   <div class="modal event-modal">
     <h3 id="event-title">🚨돌발 이벤트 발생</h3>
     <div class="event-card-body" id="event-desc">이벤트 원인 연산 중...</div>
-    <button id="btn-event-confirm" class="btn-blue" style="width: 100%; background:#fbbf24; color:#1e1b4b; box-shadow: 0 4px 0 #d97706;">현장 확인 완료</button>
+    <button id="btn-event-confirm" class="btn-blue" style="width: 100%; background:#fbbf24; color:#1e1b4b; box-shadow: 0 4px 0 #d97706;">확인</button>
   </div>
 </div>
 
@@ -787,23 +799,55 @@ function stopClientDiceSpinPreview() {
 
 function selectNetRole(role) {
   net.role = role;
-  ['HOST', '1P', '2P'].forEach(r => {
+  ['1P', '2P'].forEach(r => {
     const el = document.getElementById(`tab-role-${r.toLowerCase()}`);
     if (el) el.classList.toggle('active', r === role);
   });
 
   const isHost = role === 'HOST';
+  const tabsBar = document.getElementById('net-role-tabs-bar');
+  if (tabsBar) tabsBar.style.display = isHost ? 'none' : 'flex';
   document.getElementById('host-net-panel').style.display = isHost ? 'block' : 'none';
   document.getElementById('player-net-panel').style.display = isHost ? 'none' : 'block';
   document.getElementById('host-map-quiz-box').style.display = isHost ? 'block' : 'none';
 
   if (isHost) {
     ensureFirebaseInit();
-    setNetStatus('👑 HOST 모드: [방 개설] 버튼을 누르세요.');
+    setNetStatus('👑 HOST 모드: [방개설] 버튼을 누르세요.');
   } else {
     const teamLabel = role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`${teamLabel} 모드: HOST 방 코드를 입력하고 [입장]하세요.`);
+    setNetStatus(`${teamLabel} 모드: 방 코드를 입력하고 [입장]하세요.`);
   }
+}
+
+function openHostSecretModal() {
+  const modal = document.getElementById('modal-host-secret');
+  const input = document.getElementById('host-secret-input');
+  if (!modal || !input) return;
+  input.value = '';
+  modal.style.display = 'flex';
+  setTimeout(() => input.focus(), 50);
+}
+
+function closeHostSecretModal() {
+  const modal = document.getElementById('modal-host-secret');
+  if (modal) modal.style.display = 'none';
+}
+
+async function submitHostSecretCode() {
+  const input = document.getElementById('host-secret-input');
+  const code = input ? input.value.trim() : '';
+  if (code !== '821004') {
+    alert('코드가 일치하지 않습니다.');
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    return;
+  }
+  closeHostSecretModal();
+  selectNetRole('HOST');
+  await triggerTitleGoogleLogin();
 }
 
 async function triggerTitleGoogleLogin() {
@@ -976,7 +1020,7 @@ async function joinHostRoom() {
   try {
     const roomSnap = await roomRef.once('value');
     if (!roomSnap.exists()) {
-      setNetStatus(`❌ "${hostId}" 방을 찾을 수 없습니다. HOST가 먼저 방을 개설했는지 확인하세요.`);
+      setNetStatus(`❌ "${hostId}" 방을 찾을 수 없습니다.`);
       return;
     }
 
@@ -1008,7 +1052,7 @@ async function joinHostRoom() {
     });
 
     if (!txResult.committed) {
-      setNetStatus('❌ 다른 플레이어가 먼저 입장했습니다. 다시 시도해주세요.');
+      setNetStatus('❌ 다른 플레이어가 먼저 입장했습니다.');
       return;
     }
 
@@ -1018,12 +1062,12 @@ async function joinHostRoom() {
     net.hostConn = { open: true };
 
     const teamText = assigned === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${hostId}) HOST가 게임을 시작할 때까지 대기하세요.`);
+    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${hostId})`);
 
     trackListener(roomRef.child('hostId'), 'value', (snap) => {
       if (!snap.exists() && net.hostConn) {
         net.hostConn = null;
-        setNetStatus('❌ HOST가 방을 종료하여 연결이 끊어졌습니다.');
+        setNetStatus('❌ 연결이 끊어졌습니다.');
       }
     });
 
@@ -1230,10 +1274,10 @@ function updateFloorSwitchUI() {
   const container = document.getElementById('game-map-container');
   if (btn) {
     if (viewedFloor === 1) {
-      btn.innerText = '⬇️ B1 지하';
+      btn.innerText = '⬇️ 지하';
       btn.classList.add('b1-active');
     } else {
-      btn.innerText = '⬆️ 1F 지상';
+      btn.innerText = '⬆️ 지상';
       btn.classList.remove('b1-active');
     }
   }
@@ -1562,7 +1606,7 @@ function handleClientReceivedData(payload) {
   } else if (payload.type === 'ASSIGN_ROLE') {
     net.role = payload.role;
     const teamText = payload.role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${payload.roomId}) HOST가 게임을 시작할 때까지 대기하세요.`);
+    setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${payload.roomId})`);
   } else if (payload.type === 'ROOM_FULL') {
     setNetStatus('❌ 방 인원(1P, 2P)이 가득 찼습니다.');
   } else if (payload.type === 'START_GAME') {
@@ -1912,9 +1956,9 @@ function refreshMapSelectOptions(selectedValue = null) {
   if (!select) return;
   const prevValue = selectedValue || select.value;
   select.innerHTML = `
-    <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
-    <option value="park">🌳 센트럴 파크 (중앙 대광장 & 호수)</option>
-    <option value="highway">⚡ 하이웨이 블록 (직선 도로전)</option>
+    <option value="downtown">🏙️ 도시 중심가</option>
+    <option value="park">🌳 센트럴 파크</option>
+    <option value="highway">⚡ 하이웨이 블록</option>
     <option value="canal">🌉 운하 도시</option>
     <option value="maze">🌲 미로 숲</option>
     <option value="crossroads">🚦 십자 교차로</option>
@@ -2018,7 +2062,7 @@ function getDefaultBoardScale() {
   return 1.0;
 }
 
-function applyBoardZoom() {
+function applyBoardZoom() {ㅎ
   const board = document.getElementById('map-board');
   const label = document.getElementById('zoom-label');
   if (board) board.style.transform = `scale(${boardScale.toFixed(2)})`;
@@ -2677,11 +2721,11 @@ function updateHUD() {
   const showMySkillCountdown = state.phase === 'WAIT_SKILL' && localSkillWaitInterval;
 
   if (state.phase === 'WAIT_QUIZ') {
-    msg.innerText = (net.role === 'HOST') ? "퀴즈 ➡️ 정답자" : "퀴즈 제출 중..";
+    msg.innerText = (net.role === 'HOST') ? "Quiz!" : "Wait";
     if (btn) btn.disabled = (net.role === 'HOST');
   } else if (state.phase === 'WAIT_SKILL') {
     if (!showMySkillCountdown) {
-      msg.innerText = (net.role === 'HOST') ? "스킬 대기 중.." : (isMyActiveTurn() ? "스킬 선택 중.." : "Wait");
+      msg.innerText = (net.role === 'HOST') ? "Skill" : (isMyActiveTurn() ? "Skill" : "Wait");
     }
     if (btn) btn.disabled = true;
   } else if (state.phase === 'RAT_CONTROL_TARGETING') {
@@ -2697,7 +2741,7 @@ function updateHUD() {
       : `${tName}`;
     if (btn) btn.disabled = true;
   } else if (state.phase === 'TASER_TARGETING') {
-    msg.innerText = "범위 물기 진행 중...";
+    msg.innerText = "Skill..";
     if (btn) btn.disabled = true;
   }
 
@@ -2940,139 +2984,9 @@ function useGrooming() {
   finishSkillPhase();
 }
 
-function useTaser() {
-  if (state.phase !== 'WAIT_SKILL' || state.currentTeam !== 'POLICE' || !canUseBiteNow()) return;
-  stopLocalSkillWaitTimer();
-  state.skillUsedThisTurn = true;
-  clearMoveArrowTarget();
-  clearTaserHighlights();
-
-  playSound(SOUND_FILES.bite);
-
-  let p = state.policeUnit;
-  const pFloor = p.floor || 0;
-  if (viewedFloor !== pFloor) {
-    renderGameBoardFloor(pFloor);
-  }
-
-  let t = state.thiefUnit;
-  let dog = state.madDog;
-  let dirs = [[0, 0], [-1, 0], [0, -1], [0, 1], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
-
-  const inRangeCat = (state.thiefLives > 0 && (t.floor || 0) === pFloor && dirs.some(d => p.r + d[0] === t.r && p.c + d[1] === t.c));
-  const inRangeRat = (dog && dog.active && !dog.isScared && (dog.floor || 0) === pFloor && dirs.some(d => p.r + d[0] === dog.r && p.c + d[1] === dog.c));
-
-  if (!inRangeCat && !inRangeRat) {
-    state.lastSkillResult = { skill: 'BITE', team: 'POLICE', hit: false, reason: 'NO_TARGET', r: p.r, c: p.c, ts: Date.now() };
-    triggerVFX('jewel', '범위 내 대상 없음!', p.r, p.c);
-    finishSkillPhase();
-    return;
-  }
-
-  let targetKind = null;
-  if (inRangeCat && inRangeRat) {
-    targetKind = Math.random() < 0.5 ? 'CAT' : 'RAT';
-  } else if (inRangeCat) {
-    targetKind = 'CAT';
-  } else {
-    targetKind = 'RAT';
-  }
-
-  if (targetKind === 'RAT') {
-    const trR = dog.r, trC = dog.c;
-    if (Math.random() < GAME_PROBABILITIES.dogTaser.ratScareChance) {
-      dog.isScared = true;
-      dog.rageTurns = 0;
-      dog.controlTurns = 0;
-      let dogHead = document.getElementById('maddog-head');
-      if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐀';
-      state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'RAT', hit: true, r: trR, c: trC, ts: Date.now() };
-      triggerVFX('stun', '😱', trR, trC);
-    } else {
-      state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'RAT', hit: false, r: trR, c: trC, ts: Date.now() };
-      triggerVFX('jewel', 'MISS!', trR, trC);
-    }
-    finishSkillPhase();
-    return;
-  }
-
-  const tcR = t.r, tcC = t.c;
-  let isInBuilding = isBuildingTile(getFloorGrid(t.floor || 0)[tcR]?.[tcC]);
-  let isAtStart = (t.floor || 0) === 0 && (layout[tcR][tcC] === 3 || (tcR === 9 && tcC === 9));
-  let isDisguised = state.thiefSkills.isDisguised;
-  let taserAccuracy = (isInBuilding || isAtStart || isDisguised)
-    ? GAME_PROBABILITIES.dogTaser.catHitProtected
-    : GAME_PROBABILITIES.dogTaser.catHitNormal;
-
-  if (Math.random() < taserAccuracy) {
-    state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'CAT', hit: true, r: tcR, c: tcC, ts: Date.now() };
-    triggerVFX('stun', '물림!', tcR, tcC);
-    state.phase = 'ANIMATING';
-    updateHUD();
-    syncGameStateToPlayers();
-    setTimeout(() => arrestThief(tcR, tcC), 600);
-  } else {
-    state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'CAT', hit: false, r: tcR, c: tcC, ts: Date.now() };
-    triggerVFX('jewel', 'MISS!', tcR, tcC);
-    state.phase = 'ANIMATING';
-    updateHUD();
-    syncGameStateToPlayers();
-    setTimeout(() => {
-      finishSkillPhase();
-    }, 1000);
-  }
-}
-
 function clearTaserHighlights() {
   document.querySelectorAll('.taser-range').forEach(el => el.classList.remove('taser-range'));
   document.querySelectorAll('.taser-target').forEach(el => el.classList.remove('taser-target'));
-}
-
-function pickWeightedStep(weights) {
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  let r = Math.random() * total;
-  for (let i = 0; i < weights.length; i++) {
-    r -= weights[i];
-    if (r < 0) return i + 1;
-  }
-  return weights.length;
-}
-
-async function rollRatDice(maxStep = 2, isControlled = false) {
-  const displayMax = isControlled ? 6 : maxStep;
-  const bubble = document.getElementById('maddog-bubble');
-  if (bubble) {
-    bubble.style.display = 'block';
-    bubble.style.background = '#1e3a8a';
-    bubble.style.color = '#ffffff';
-    bubble.style.borderColor = '#60a5fa';
-    let rollTimer = setInterval(() => {
-      bubble.innerText = `🎲 ${Math.floor(Math.random() * displayMax) + 1}칸?`;
-    }, 50);
-    await new Promise(resolve => setTimeout(() => { clearInterval(rollTimer); resolve(); }, 400));
-  }
-
-  let steps;
-  if (isControlled) {
-    steps = pickWeightedStep(GAME_PROBABILITIES.ratControlledStepWeights);
-  } else {
-    steps = Math.floor(Math.random() * maxStep) + 1;
-  }
-
-  if (bubble) {
-    bubble.innerText = `⚡ ${steps}칸 확정!`;
-    bubble.style.background = '#f59e0b';
-    bubble.style.color = '#1e293b';
-    bubble.style.borderColor = '#fde047';
-  }
-  await new Promise(resolve => setTimeout(() => resolve(), 600));
-  if (bubble) {
-    bubble.style.display = 'none';
-    bubble.style.background = '#78350f';
-    bubble.style.color = '#fde047';
-    bubble.style.borderColor = '#f59e0b';
-  }
-  return steps;
 }
 
 function calcRatMovableCells(maxSteps = 2) {
@@ -3245,7 +3159,7 @@ async function rollPoliceNpcDice() {
 
   const steps = Math.floor(Math.random() * 6) + 1;
   if (indicator) {
-    indicator.innerText = `⚡ ${steps}칸 확정!`;
+    indicator.innerText = `⚡ ${steps}칸`;
     indicator.style.background = '#ef4444';
     indicator.style.borderColor = '#fca5a5';
   }
@@ -3355,70 +3269,6 @@ async function useNpcSupport() {
       finishSkillPhase();
     }
   });
-}
-
-async function confirmControlledNpcMove() {
-  if (state.phase !== 'NPC_CONTROL_TARGETING' || !selectedNpcTarget) return;
-
-  const target = selectedNpcTarget;
-  const doneCallback = pendingNpcControlResolve;
-  pendingNpcControlResolve = null;
-
-  clearNpcControlHighlights();
-  state.phase = 'ANIMATING';
-  updateHUD();
-  syncGameStateToPlayers();
-
-  let arrested = false;
-  let movedAny = false;
-  for (let i = 1; i < target.path.length; i++) {
-    const step = target.path[i];
-    const stepFloor = step.floor || 0;
-    state.policeNpc.r = step.r;
-    state.policeNpc.c = step.c;
-    state.policeNpc.floor = stepFloor;
-    movedAny = true;
-    if (viewedFloor !== stepFloor) {
-      renderGameBoardFloor(stepFloor);
-    }
-    syncNpcPosition(true);
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 300));
-  }
-
-  if (movedAny) {
-    playSound(SOUND_FILES.dogMove);
-  }
-
-  state.policeNpc.controlTurns = Math.max(0, (state.policeNpc.controlTurns || 0) - 1);
-
-  if ((state.policeNpc.floor || 0) === (state.thiefUnit.floor || 0) && state.policeNpc.r === state.thiefUnit.r && state.policeNpc.c === state.thiefUnit.c) {
-    if (state.thiefSkills.isDisguised) {
-      playSound(SOUND_FILES.bite);
-      state.lastSkillResult = { skill: 'NPC_MOVE', team: 'POLICE', hit: false, reason: 'DISGUISED', r: state.policeNpc.r, c: state.policeNpc.c, ts: Date.now() };
-      triggerVFX('jewel', 'NPC MISS!', state.policeNpc.r, state.policeNpc.c);
-    } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
-      playSound(SOUND_FILES.bite);
-      state.lastSkillResult = { skill: 'NPC_MOVE', team: 'POLICE', hit: true, r: state.policeNpc.r, c: state.policeNpc.c, ts: Date.now() };
-      arrestThief(state.policeNpc.r, state.policeNpc.c);
-      arrested = true;
-    } else {
-      playSound(SOUND_FILES.bite);
-      state.lastSkillResult = { skill: 'NPC_MOVE', team: 'POLICE', hit: false, reason: 'MISS', r: state.policeNpc.r, c: state.policeNpc.c, ts: Date.now() };
-      triggerVFX('jewel', 'NPC MISS!', state.policeNpc.r, state.policeNpc.c);
-    }
-  }
-
-  if (!arrested) {
-    arrested = tryPoliceNpcAdjacentBite();
-  }
-  syncGameStateToPlayers();
-
-  if (doneCallback) {
-    doneCallback(arrested);
-  } else if (!arrested) {
-    finishSkillPhase();
-  }
 }
 
 function useDisguise() {
@@ -3754,24 +3604,6 @@ function passQuiz() {
   openQuiz();
 }
 
-function resolveQuiz(winner) {
-  if (net.role === 'HOST') broadcastToPlayers({ type: 'QUIZ_CLOSED' });
-  const judgeGroup = document.getElementById('host-judge-group');
-  if (judgeGroup) judgeGroup.style.display = 'none';
-  document.getElementById('modal-quiz').style.display = 'none';
-  state.currentQuizIndex++;
-
-  state.winnerTeam = winner;
-  state.loserTeam = winner === 'POLICE' ? 'THIEF' : 'POLICE';
-  state.turnStage = 'WINNER_MOVE';
-  state.groomingUsedThisTurn = false;
-  state.skillUsedThisTurn = false;
-  state.quizBonusTeam = winner;
-  state.quizBonus = Math.random() < GAME_PROBABILITIES.quizBonusChance ? Math.floor(Math.random() * 2) + 1 : 0;
-
-  startRollDice(state.winnerTeam, true);
-}
-
 function startRollDice(team, isWinnerTurn) {
   stopClientDiceSpinPreview();
   remoteDiceAnimPlaying = false;
@@ -3836,8 +3668,8 @@ function startRollDice(team, isWinnerTurn) {
     state.diceRolled = true;
     state.diceDisplayHtml = `💫 <span style="font-size:22px; vertical-align:middle; font-weight:bold;">이동불가</span>`;
     state.diceDescHtml = isStunnedCat
-      ? `💫스턴상태!`
-      : `💫주사위를 굴리지 못함`;
+      ? `💫스턴!`
+      : `💫`;
 
     modalDice.style.display = 'flex';
     diceTitle.innerHTML = state.diceTitleHtml;
@@ -3913,7 +3745,7 @@ function rollDiceSequence() {
         currentPlayer.groomingBonus = 0;
         state.movePoints = 0;
         state.diceDisplayHtml = `⚡ <span style="font-size:22px; vertical-align:middle; font-weight:bold;">💫</span>`;
-        state.diceDescHtml = `💫스턴 상태!`;
+        state.diceDescHtml = `💫스턴!`;
         state.quizBonus = 0;
         state.thiefModifier = 0;
         diceDisplay.classList.remove('dice-anim');
@@ -4118,244 +3950,8 @@ function isWithinAdjacent8Range(srcR, srcC, targetR, targetC) {
   return Math.abs(srcR - targetR) <= 1 && Math.abs(srcC - targetC) <= 1 && !(srcR === targetR && srcC === targetC);
 }
 
-function tryPoliceNpcAdjacentBite() {
-  if (!state.policeNpc.active) return false;
-  let npc = state.policeNpc;
-  const nFloor = npc.floor || 0;
-
-  if (nFloor === (state.thiefUnit.floor || 0) && isWithinAdjacent8Range(npc.r, npc.c, state.thiefUnit.r, state.thiefUnit.c)) {
-    playSound(SOUND_FILES.bite);
-    if (state.thiefSkills.isDisguised) {
-      triggerVFX('jewel', '🐩 물기 MISS!', state.thiefUnit.r, state.thiefUnit.c);
-    } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
-      triggerVFX('stun', '🐩 물기!', state.thiefUnit.r, state.thiefUnit.c);
-      arrestThief(state.thiefUnit.r, state.thiefUnit.c);
-      return true;
-    } else {
-      triggerVFX('jewel', '🐩 물기 MISS!', state.thiefUnit.r, state.thiefUnit.c);
-    }
-  }
-
-  if (state.madDog.active && nFloor === (state.madDog.floor || 0) && isWithinAdjacent8Range(npc.r, npc.c, state.madDog.r, state.madDog.c)) {
-    playSound(SOUND_FILES.bite);
-    if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
-      state.madDog.isScared = true;
-      state.madDog.rageTurns = 0;
-      state.madDog.controlTurns = 0;
-      triggerVFX('bite', '🐩 쥐 물기!', state.madDog.r, state.madDog.c);
-    } else {
-      triggerVFX('jewel', '🐩 쥐 MISS!', state.madDog.r, state.madDog.c);
-    }
-  }
-
-  return false;
-}
-
-async function movePoliceNpc() {
-  if (!state.policeNpc.active) return false;
-  let npc = state.policeNpc;
-
-  if ((npc.controlTurns || 0) > 0) {
-    return await new Promise(resolve => {
-      startControlledNpcTurn(resolve);
-    });
-  }
-
-  let steps = await rollPoliceNpcDice();
-  let movedAny = false;
-
-  for (let s = 0; s < steps; s++) {
-    const curFloor = npc.floor || 0;
-    const grid = getFloorGrid(curFloor);
-    let dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-    let validMoves = [];
-
-    for (let d of dirs) {
-      let nr = npc.r + d[0], nc = npc.c + d[1];
-      if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
-        const val = grid[nr][nc];
-        const blocked = curFloor === 0
-          ? (val === 4 || val === 5 || isBuildingTile(val) || val === 3)
-          : (val === 4 || isBuildingTile(val));
-        if (!blocked) {
-          const nextFloor = isLadderTile(val) ? (curFloor === 0 ? 1 : 0) : curFloor;
-          const floorPenalty = nextFloor === (state.thiefUnit.floor || 0) ? 0 : 12;
-          let distanceToThief = Math.abs(nr - state.thiefUnit.r) + Math.abs(nc - state.thiefUnit.c) + floorPenalty;
-          validMoves.push({ r: nr, c: nc, floor: nextFloor, dist: distanceToThief });
-        }
-      }
-    }
-
-    if (validMoves.length === 0) break;
-    validMoves.sort((a, b) => a.dist - b.dist);
-    let minDist = validMoves[0].dist;
-    let bestMoves = validMoves.filter(m => m.dist === minDist);
-    let next = bestMoves[Math.floor(Math.random() * bestMoves.length)];
-
-    npc.r = next.r;
-    npc.c = next.c;
-    npc.floor = next.floor;
-    movedAny = true;
-    if (viewedFloor === npc.floor) {
-      syncNpcPosition(true);
-    } else {
-      syncNpcPosition(false);
-    }
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 350));
-  }
-
-  if (movedAny) {
-    playSound(SOUND_FILES.dogMove);
-  }
-
-  if ((npc.floor || 0) === (state.thiefUnit.floor || 0) && npc.r === state.thiefUnit.r && npc.c === state.thiefUnit.c) {
-    playSound(SOUND_FILES.bite);
-    if (state.thiefSkills.isDisguised) {
-      triggerVFX('jewel', 'NPC MISS!', npc.r, npc.c);
-    } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
-      arrestThief(npc.r, npc.c);
-      return true;
-    } else {
-      triggerVFX('jewel', 'NPC MISS!', npc.r, npc.c);
-    }
-  }
-
-  return tryPoliceNpcAdjacentBite();
-}
-
 function isWithinRatBiteRange(ratR, ratC, targetR, targetC) {
   return Math.abs(ratR - targetR) <= 1 && Math.abs(ratC - targetC) <= 1;
-}
-
-function checkRatRangeBite(isBuffed = false, isControlled = false) {
-  let dog = state.madDog;
-  if (!dog.active || dog.isScared) return;
-
-  const dFloor = dog.floor || 0;
-  const p = GAME_PROBABILITIES.ratBite;
-  const canHitPolice = dFloor === (state.policeUnit.floor || 0) && isWithinRatBiteRange(dog.r, dog.c, state.policeUnit.r, state.policeUnit.c);
-  const canHitThief = state.thiefLives > 0 && dFloor === (state.thiefUnit.floor || 0) && isWithinRatBiteRange(dog.r, dog.c, state.thiefUnit.r, state.thiefUnit.c);
-
-  const candidates = [];
-  if (canHitPolice) candidates.push('POLICE');
-  if (canHitThief) candidates.push('THIEF');
-  if (candidates.length === 0) return;
-
-  const chosenTarget = candidates.length === 2
-    ? (Math.random() < p.targetPoliceChanceWhenBoth ? 'POLICE' : 'THIEF')
-    : candidates[0];
-
-  if (chosenTarget === 'POLICE') {
-    const roll = Math.random();
-
-    if (isControlled) {
-      const missChance = isBuffed ? p.controlledPolice.missEnraged : p.controlledPolice.missNormal;
-      const stunEnd = isBuffed ? p.controlledPolice.stunEndEnraged : p.controlledPolice.stunEndNormal;
-
-      if (roll < missChance) {
-        triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
-      } else if (roll < stunEnd) {
-        state.policeUnit.skipTurn = true;
-        triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
-      } else {
-        state.policeUnit.penalty = 1;
-        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
-      }
-    } else {
-      const hitChance = isBuffed ? p.normalPolice.hitEnraged : p.normalPolice.hitNormal;
-      const stunChance = isBuffed ? p.normalPolice.stunEnraged : p.normalPolice.stunNormal;
-
-      if (roll >= hitChance) {
-        triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
-      } else if (roll < stunChance) {
-        state.policeUnit.skipTurn = true;
-        triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
-      } else {
-        state.policeUnit.penalty = 1;
-        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
-      }
-    }
-  } else if (chosenTarget === 'THIEF') {
-    const catStunChance = isBuffed ? p.catStun.enraged : p.catStun.normal;
-    if (Math.random() < catStunChance) {
-      state.thiefUnit.stunned = true;
-      triggerVFX('stun', 'STUN!', state.thiefUnit.r, state.thiefUnit.c);
-    } else {
-      triggerVFX('jewel', 'MISS!', state.thiefUnit.r, state.thiefUnit.c);
-    }
-  }
-}
-
-async function moveMadDogNPC() {
-  if (!state.madDog.active) return;
-  let dog = state.madDog;
-
-  if ((dog.controlTurns || 0) > 0) {
-    await new Promise(resolve => {
-      startControlledRatTurn(resolve);
-    });
-    return;
-  }
-
-  const bubble = document.getElementById('maddog-bubble');
-  if (dog.isScared && Math.random() < GAME_PROBABILITIES.ratCalmDownChance) dog.isScared = false;
-
-  const isBuffed = syncRatRageState(false);
-
-  let maxStep = isBuffed ? 3 : 2;
-  let steps = await rollRatDice(maxStep, false);
-
-  if (bubble) {
-    bubble.style.display = 'block';
-    bubble.innerText = dog.isScared ? '😭' : (isBuffed ? '😡' : '찍찍!');
-  }
-
-  let movedAny = false;
-  for (let s = 0; s < steps; s++) {
-    const curFloor = dog.floor || 0;
-    const grid = getFloorGrid(curFloor);
-    let dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-    let validMoves = [];
-
-    for (let d of dirs) {
-      let nr = dog.r + d[0], nc = dog.c + d[1];
-      if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
-        const val = grid[nr][nc];
-        const blocked = curFloor === 0
-          ? (val === 4 || val === 5 || isBuildingTile(val) || val === 3)
-          : (val === 4 || val === 5 || isBuildingTile(val));
-        if (!blocked) {
-          const nextFloor = isLadderTile(val) ? (curFloor === 0 ? 1 : 0) : curFloor;
-          let distToPolice = Math.abs(nr - state.policeUnit.r) + Math.abs(nc - state.policeUnit.c);
-          let targetDist = dog.isScared ? -distToPolice : distToPolice;
-          validMoves.push({ r: nr, c: nc, floor: nextFloor, dist: targetDist });
-        }
-      }
-    }
-
-    if (validMoves.length === 0) break;
-    validMoves.sort((a, b) => a.dist - b.dist);
-    let next = validMoves[0];
-
-    dog.r = next.r;
-    dog.c = next.c;
-    dog.floor = next.floor ?? curFloor;
-    movedAny = true;
-    syncMadDogPosition(true);
-    syncGameStateToPlayers();
-    await new Promise(resolve => setTimeout(() => resolve(), 300));
-  }
-
-  if (movedAny) {
-    playSound(SOUND_FILES.ratMove);
-  }
-
-  if (bubble) bubble.style.display = 'none';
-
-  const finalBuffed = syncRatRageState(true);
-  checkRatRangeBite(finalBuffed, false);
-  syncGameStateToPlayers();
 }
 
 async function executeMovement(r, c, floor = viewedFloor) {
@@ -4506,66 +4102,6 @@ function showEventModal(title, desc, confirmAction) {
   };
 }
 
-function handlePostMoveEvents(r, c) {
-  document.getElementById('map-board').classList.remove('hide-buildings');
-  let actionDelay = 0;
-  const curFloor = state.thiefUnit.floor || 0;
-
-  if ((state.policeUnit.floor || 0) === curFloor && state.policeUnit.r === state.thiefUnit.r && state.policeUnit.c === state.thiefUnit.c) {
-    if (state.thiefSkills.isDisguised) {
-      triggerVFX('jewel', 'MISS!', r, c);
-      setTimeout(checkWinAndTransition, 1000);
-      return;
-    } else {
-      playSound(SOUND_FILES.bite);
-      arrestThief(state.policeUnit.r, state.policeUnit.c);
-      return;
-    }
-  } else if (state.currentTeam === 'THIEF') {
-    let b = state.buildings.find(x => x.r === r && x.c === c && (x.floor || 0) === curFloor);
-    if (b && b.hasJewel) {
-      b.hasJewel = false;
-      state.jewelsFound++;
-      triggerVFX('jewel', '+1 🍖', r, c);
-      updateHUD();
-      syncGameStateToPlayers();
-      actionDelay = 1500;
-
-      if (state.jewelsFound === 1 && !state.madDog.active) {
-        spawnMadDog();
-        syncGameStateToPlayers();
-        setTimeout(() => {
-          showEventModal("쥐 출현!", "골목길에 사나운 <b>쥐(🐁)</b>가 나타났다!", () => {});
-        }, 500);
-      }
-
-      if (state.jewelsFound === 2 && !state.policeNpc.active) {
-        state.policeNpc.active = true;
-        setTimeout(() => {
-          spawnPoliceNpc();
-          syncGameStateToPlayers();
-          showEventModal("📢 🐕소대 지원 요청", "🍖가 단 1개 남아 도시 전역에 비상령이 선포됩니다.<br>🐕기지에서 인공지능 <b>동료NPC (🐩)</b>가 출격해 추격 및 공격을 지원합니다!", () => {});
-        }, 600);
-      }
-    }
-  }
-
-  if (state.thiefLives > 0 && state.jewelsFound < 3 && Math.random() < GAME_PROBABILITIES.randomEventChance) {
-    let currentTeamName = state.currentTeam === 'POLICE' ? 'DOG' : 'CAT';
-    let eventPool = [
-      { id: 'SHORTCUT', title: "✨ 골목 지름길", text: "지름길을 개척해 냈습니다!<br><br><b>[효과] 다음번 주사위 기동 범위 판정에 +1 보너스가 가산됩니다.</b>", action: () => { if (state.currentTeam === 'POLICE') state.policeModifier = 1; else state.thiefModifier = 1; } },
-      { id: 'PUDDLE', title: "💧 물웅덩이", text: "물웅덩이를 밟아 완전히 젖었습니다!<br><br><b>[효과] 다음번 주사위 기동 범위 판정에 -1 페널티가 누적됩니다.</b>", action: () => { if (state.currentTeam === 'POLICE') state.policeModifier = -1; else state.thiefModifier = -1; } },
-      { id: 'GUST', title: "💨 빌딩숲 돌풍", text: "강력한 맞바람이 불어옵니다!<br><br><b>[효과] 다음 턴에는 주사위 결과와 관계없이 기동력이 무조건 3칸으로 제한 고정됩니다.</b>", action: () => { state.forceMoveFixed = 3; } }
-    ];
-    let rolledEvent = eventPool[Math.floor(Math.random() * eventPool.length)];
-    const modalTitle = `🚨 돌발상황: ${currentTeamName}`;
-    state.lastRandomEvent = { id: rolledEvent.id, team: state.currentTeam, title: modalTitle, text: rolledEvent.text, ts: Date.now() };
-    setTimeout(() => { showEventModal(modalTitle, rolledEvent.text, rolledEvent.action); }, actionDelay + 300);
-  } else {
-    setTimeout(checkWinAndTransition, actionDelay + 300);
-  }
-}
-
 function showResultPopup(title, color, desc) {
   stopJuiceTimer();
   stopLocalSkillWaitTimer();
@@ -4645,41 +4181,579 @@ function checkWinAndTransition() {
   }
 }
 
+window.addEventListener('beforeunload', () => {
+  destroyPeerIfAny();
+});
+
+/* ============================================================================
+ * [확률 및 판정 전용 영역]
+ * 개, NPC, 쥐, 고양이의 공격·MISS·스턴·돌발상황·분노상태 확률 설정 및 함수 모음
+ * ============================================================================ */
+
+// [전역 확률 테이블] 각 시스템의 확률 상수 정의
 const GAME_PROBABILITIES = {
+  // 퀴즈 정답 시 추가 이동 보너스(+1~2칸) 발동 확률 (70%)
   quizBonusChance: 0.7,
+  // 턴 종료 후 돌발상황 이벤트(지름길/물웅덩이/돌풍) 발생 확률 (70%)
   randomEventChance: 0.7,
+  // 동료 NPC(🐩)의 고양이 포획 및 쥐 겁주기 공격 성공 확률 (40% / 나머지 60% MISS)
   policeNpcHitChance: 0.4,
+  // 겁먹은 상태(😭)의 쥐(🐁)가 다음 턴에 진정될 확률 (25%)
   ratCalmDownChance: 0.25,
+  // 고양이(🐈)가 쥐를 조종(🕹️)할 때 1~6칸 이동 거리 가중치 분포
   ratControlledStepWeights: [0.3, 0.3, 0.15, 0.1, 0.1, 0.05],
+  // 개(🐕)의 물기(😬) 스킬 판정 확률
   dogTaser: {
+    // 쥐(🐁)를 물었을 때 겁먹음(😱) 상태 유발 확률 (40% / 나머지 60% MISS)
     ratScareChance: 0.4,
+    // 고양이(🐈)가 건물(개집)·시작지점·위장 상태일 때 물기 명중 확률 (25% / 나머지 75% MISS)
     catHitProtected: 0.25,
+    // 고양이(🐈)가 일반 노상 상태일 때 물기 명중 확률 (40% / 나머지 60% MISS)
     catHitNormal: 0.4
   },
+  // 쥐(🐁)의 범위 물기 공격 및 상태이상(MISS / STUN / 주사위 -1) 판정 확률
   ratBite: {
+    // 범위 내 개(🐕)와 고양이(🐈)가 동시에 있을 때 개를 공격 대상으로 선택할 확률 (50%)
     targetPoliceChanceWhenBoth: 0.5,
+    // 고양이(🐈)가 쥐를 조종(🕹️) 중일 때 개(🐕) 공격 확률 구간 (누적 확률: 0 ~ miss ~ stunEnd ~ 1.0)
     controlledPolice: {
-      missEnraged: 0.5,
-      missNormal: 0.65,
-      stunEndEnraged: 0.7,
-      stunEndNormal: 0.85
+      missEnraged: 0.5,   // 분노상태(😡)일 때 MISS 확률 (50%)
+      missNormal: 0.65,   // 일반상태일 때 MISS 확률 (65%)
+      stunEndEnraged: 0.7,// 분노상태(😡)일 때 스턴(STUN) 누적 상한 (50%~70% 구간 = 20%, 나머지 30%는 주사위 -1)
+      stunEndNormal: 0.85 // 일반상태일 때 스턴(STUN) 누적 상한 (65%~85% 구간 = 20%, 나머지 15%는 주사위 -1)
     },
+    // 쥐(🐁)의 자율 행동 시 개(🐕) 공격 확률
     normalPolice: {
-      hitEnraged: 0.55,
-      hitNormal: 0.35,
-      stunEnraged: 0.2,
-      stunNormal: 0.1
+      hitEnraged: 0.55,   // 분노상태(😡)일 때 공격 명중 확률 (55% / 나머지 45% MISS)
+      hitNormal: 0.35,    // 일반상태일 때 공격 명중 확률 (35% / 나머지 65% MISS)
+      stunEnraged: 0.2,   // 분노상태(😡)일 때 스턴(STUN) 확률 (20% / 나머지 35%는 주사위 -1)
+      stunNormal: 0.1     // 일반상태일 때 스턴(STUN) 확률 (10% / 나머지 25%는 주사위 -1)
     },
+    // 쥐(🐁)가 고양이(🐈)를 공격했을 때 스턴(STUN) 유발 확률
     catStun: {
-      enraged: 0.35,
-      normal: 0.2
+      enraged: 0.35,      // 분노상태(😡)일 때 고양이 스턴 확률 (35% / 나머지 65% MISS)
+      normal: 0.2         // 일반상태일 때 고양이 스턴 확률 (20% / 나머지 80% MISS)
     }
   }
 };
 
-window.addEventListener('beforeunload', () => {
-  destroyPeerIfAny();
-});
+// [퀴즈 정답 보너스 확률 판정] 퀴즈 정답팀에게 추가 이동력(+1~2칸) 부여 여부 판정
+function resolveQuiz(winner) {
+  if (net.role === 'HOST') broadcastToPlayers({ type: 'QUIZ_CLOSED' });
+  const judgeGroup = document.getElementById('host-judge-group');
+  if (judgeGroup) judgeGroup.style.display = 'none';
+  document.getElementById('modal-quiz').style.display = 'none';
+  state.currentQuizIndex++;
+
+  state.winnerTeam = winner;
+  state.loserTeam = winner === 'POLICE' ? 'THIEF' : 'POLICE';
+  state.turnStage = 'WINNER_MOVE';
+  state.groomingUsedThisTurn = false;
+  state.skillUsedThisTurn = false;
+  state.quizBonusTeam = winner;
+  state.quizBonus = Math.random() < GAME_PROBABILITIES.quizBonusChance ? Math.floor(Math.random() * 2) + 1 : 0;
+
+  startRollDice(state.winnerTeam, true);
+}
+
+// [개(🐕) 물기 공격·MISS 판정] 주변 8칸 내 고양이(🐈) 또는 쥐(🐁) 대상 명중/MISS 확률 처리
+function useTaser() {
+  if (state.phase !== 'WAIT_SKILL' || state.currentTeam !== 'POLICE' || !canUseBiteNow()) return;
+  stopLocalSkillWaitTimer();
+  state.skillUsedThisTurn = true;
+  clearMoveArrowTarget();
+  clearTaserHighlights();
+
+  playSound(SOUND_FILES.bite);
+
+  let p = state.policeUnit;
+  const pFloor = p.floor || 0;
+  if (viewedFloor !== pFloor) {
+    renderGameBoardFloor(pFloor);
+  }
+
+  let t = state.thiefUnit;
+  let dog = state.madDog;
+  let dirs = [[0, 0], [-1, 0], [0, -1], [0, 1], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+  const inRangeCat = (state.thiefLives > 0 && (t.floor || 0) === pFloor && dirs.some(d => p.r + d[0] === t.r && p.c + d[1] === t.c));
+  const inRangeRat = (dog && dog.active && !dog.isScared && (dog.floor || 0) === pFloor && dirs.some(d => p.r + d[0] === dog.r && p.c + d[1] === dog.c));
+
+  if (!inRangeCat && !inRangeRat) {
+    state.lastSkillResult = { skill: 'BITE', team: 'POLICE', hit: false, reason: 'NO_TARGET', r: p.r, c: p.c, ts: Date.now() };
+    triggerVFX('jewel', '범위 내 대상 없음!', p.r, p.c);
+    finishSkillPhase();
+    return;
+  }
+
+  let targetKind = null;
+  if (inRangeCat && inRangeRat) {
+    targetKind = Math.random() < 0.5 ? 'CAT' : 'RAT';
+  } else if (inRangeCat) {
+    targetKind = 'CAT';
+  } else {
+    targetKind = 'RAT';
+  }
+
+  if (targetKind === 'RAT') {
+    const trR = dog.r, trC = dog.c;
+    if (Math.random() < GAME_PROBABILITIES.dogTaser.ratScareChance) {
+      dog.isScared = true;
+      dog.rageTurns = 0;
+      dog.controlTurns = 0;
+      let dogHead = document.getElementById('maddog-head');
+      if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐀';
+      state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'RAT', hit: true, r: trR, c: trC, ts: Date.now() };
+      triggerVFX('stun', '😱', trR, trC);
+    } else {
+      state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'RAT', hit: false, r: trR, c: trC, ts: Date.now() };
+      triggerVFX('jewel', 'MISS!', trR, trC);
+    }
+    finishSkillPhase();
+    return;
+  }
+
+  const tcR = t.r, tcC = t.c;
+  let isInBuilding = isBuildingTile(getFloorGrid(t.floor || 0)[tcR]?.[tcC]);
+  let isAtStart = (t.floor || 0) === 0 && (layout[tcR][tcC] === 3 || (tcR === 9 && tcC === 9));
+  let isDisguised = state.thiefSkills.isDisguised;
+  let taserAccuracy = (isInBuilding || isAtStart || isDisguised)
+    ? GAME_PROBABILITIES.dogTaser.catHitProtected
+    : GAME_PROBABILITIES.dogTaser.catHitNormal;
+
+  if (Math.random() < taserAccuracy) {
+    state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'CAT', hit: true, r: tcR, c: tcC, ts: Date.now() };
+    triggerVFX('stun', '물림!', tcR, tcC);
+    state.phase = 'ANIMATING';
+    updateHUD();
+    syncGameStateToPlayers();
+    setTimeout(() => arrestThief(tcR, tcC), 600);
+  } else {
+    state.lastSkillResult = { skill: 'BITE', team: 'POLICE', target: 'CAT', hit: false, r: tcR, c: tcC, ts: Date.now() };
+    triggerVFX('jewel', 'MISS!', tcR, tcC);
+    state.phase = 'ANIMATING';
+    updateHUD();
+    syncGameStateToPlayers();
+    setTimeout(() => {
+      finishSkillPhase();
+    }, 1000);
+  }
+}
+
+// [가중치 기반 확률 선택 헬퍼] 쥐 조종 이동 칸수 등 가중치 배열에 따른 확률 추첨
+function pickWeightedStep(weights) {
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r < 0) return i + 1;
+  }
+  return weights.length;
+}
+
+// [쥐(🐁) 주사위 확률 판정] 자율 이동(1~maxStep 균등) 및 조종 시(가중치 확률) 이동 칸수 결정
+async function rollRatDice(maxStep = 2, isControlled = false) {
+  const displayMax = isControlled ? 6 : maxStep;
+  const bubble = document.getElementById('maddog-bubble');
+  if (bubble) {
+    bubble.style.display = 'block';
+    bubble.style.background = '#1e3a8a';
+    bubble.style.color = '#ffffff';
+    bubble.style.borderColor = '#60a5fa';
+    let rollTimer = setInterval(() => {
+      bubble.innerText = `🎲 ${Math.floor(Math.random() * displayMax) + 1}칸?`;
+    }, 50);
+    await new Promise(resolve => setTimeout(() => { clearInterval(rollTimer); resolve(); }, 400));
+  }
+
+  let steps;
+  if (isControlled) {
+    steps = pickWeightedStep(GAME_PROBABILITIES.ratControlledStepWeights);
+  } else {
+    steps = Math.floor(Math.random() * maxStep) + 1;
+  }
+
+  if (bubble) {
+    bubble.innerText = `⚡${steps}칸`;
+    bubble.style.background = '#f59e0b';
+    bubble.style.color = '#1e293b';
+    bubble.style.borderColor = '#fde047';
+  }
+  await new Promise(resolve => setTimeout(() => resolve(), 600));
+  if (bubble) {
+    bubble.style.display = 'none';
+    bubble.style.background = '#78350f';
+    bubble.style.color = '#fde047';
+    bubble.style.borderColor = '#f59e0b';
+  }
+  return steps;
+}
+
+// [동료 NPC(🐩) 조종 이동 후 공격·MISS 판정] 조종된 NPC가 고양이(🐈)와 겹치거나 인접할 때 포획/MISS 확률 처리
+async function confirmControlledNpcMove() {
+  if (state.phase !== 'NPC_CONTROL_TARGETING' || !selectedNpcTarget) return;
+
+  const target = selectedNpcTarget;
+  const doneCallback = pendingNpcControlResolve;
+  pendingNpcControlResolve = null;
+
+  clearNpcControlHighlights();
+  state.phase = 'ANIMATING';
+  updateHUD();
+  syncGameStateToPlayers();
+
+  let arrested = false;
+  let movedAny = false;
+  for (let i = 1; i < target.path.length; i++) {
+    const step = target.path[i];
+    const stepFloor = step.floor || 0;
+    state.policeNpc.r = step.r;
+    state.policeNpc.c = step.c;
+    state.policeNpc.floor = stepFloor;
+    movedAny = true;
+    if (viewedFloor !== stepFloor) {
+      renderGameBoardFloor(stepFloor);
+    }
+    syncNpcPosition(true);
+    syncGameStateToPlayers();
+    await new Promise(resolve => setTimeout(() => resolve(), 300));
+  }
+
+  if (movedAny) {
+    playSound(SOUND_FILES.dogMove);
+  }
+
+  state.policeNpc.controlTurns = Math.max(0, (state.policeNpc.controlTurns || 0) - 1);
+
+  if ((state.policeNpc.floor || 0) === (state.thiefUnit.floor || 0) && state.policeNpc.r === state.thiefUnit.r && state.policeNpc.c === state.thiefUnit.c) {
+    if (state.thiefSkills.isDisguised) {
+      playSound(SOUND_FILES.bite);
+      state.lastSkillResult = { skill: 'NPC_MOVE', team: 'POLICE', hit: false, reason: 'DISGUISED', r: state.policeNpc.r, c: state.policeNpc.c, ts: Date.now() };
+      triggerVFX('jewel', 'NPC MISS!', state.policeNpc.r, state.policeNpc.c);
+    } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
+      playSound(SOUND_FILES.bite);
+      state.lastSkillResult = { skill: 'NPC_MOVE', team: 'POLICE', hit: true, r: state.policeNpc.r, c: state.policeNpc.c, ts: Date.now() };
+      arrestThief(state.policeNpc.r, state.policeNpc.c);
+      arrested = true;
+    } else {
+      playSound(SOUND_FILES.bite);
+      state.lastSkillResult = { skill: 'NPC_MOVE', team: 'POLICE', hit: false, reason: 'MISS', r: state.policeNpc.r, c: state.policeNpc.c, ts: Date.now() };
+      triggerVFX('jewel', 'NPC MISS!', state.policeNpc.r, state.policeNpc.c);
+    }
+  }
+
+  if (!arrested) {
+    arrested = tryPoliceNpcAdjacentBite();
+  }
+  syncGameStateToPlayers();
+
+  if (doneCallback) {
+    doneCallback(arrested);
+  } else if (!arrested) {
+    finishSkillPhase();
+  }
+}
+
+// [동료 NPC(🐩) 인접 8칸 물기·MISS 판정] 인접한 고양이(🐈) 포획 또는 쥐(🐁) 겁주기 확률 처리
+function tryPoliceNpcAdjacentBite() {
+  if (!state.policeNpc.active) return false;
+  let npc = state.policeNpc;
+  const nFloor = npc.floor || 0;
+
+  if (nFloor === (state.thiefUnit.floor || 0) && isWithinAdjacent8Range(npc.r, npc.c, state.thiefUnit.r, state.thiefUnit.c)) {
+    playSound(SOUND_FILES.bite);
+    if (state.thiefSkills.isDisguised) {
+      triggerVFX('jewel', '🐩 물기 MISS!', state.thiefUnit.r, state.thiefUnit.c);
+    } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
+      triggerVFX('stun', '🐩 물기!', state.thiefUnit.r, state.thiefUnit.c);
+      arrestThief(state.thiefUnit.r, state.thiefUnit.c);
+      return true;
+    } else {
+      triggerVFX('jewel', '🐩 물기 MISS!', state.thiefUnit.r, state.thiefUnit.c);
+    }
+  }
+
+  if (state.madDog.active && nFloor === (state.madDog.floor || 0) && isWithinAdjacent8Range(npc.r, npc.c, state.madDog.r, state.madDog.c)) {
+    playSound(SOUND_FILES.bite);
+    if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
+      state.madDog.isScared = true;
+      state.madDog.rageTurns = 0;
+      state.madDog.controlTurns = 0;
+      triggerVFX('bite', '🐩 쥐 물기!', state.madDog.r, state.madDog.c);
+    } else {
+      triggerVFX('jewel', '🐩 쥐 MISS!', state.madDog.r, state.madDog.c);
+    }
+  }
+
+  return false;
+}
+
+// [동료 NPC(🐩) 자율 이동 및 포획·MISS 판정] 고양이 추적 이동 후 동일 칸 포획 성공/MISS 확률 처리
+async function movePoliceNpc() {
+  if (!state.policeNpc.active) return false;
+  let npc = state.policeNpc;
+
+  if ((npc.controlTurns || 0) > 0) {
+    return await new Promise(resolve => {
+      startControlledNpcTurn(resolve);
+    });
+  }
+
+  let steps = await rollPoliceNpcDice();
+  let movedAny = false;
+
+  for (let s = 0; s < steps; s++) {
+    const curFloor = npc.floor || 0;
+    const grid = getFloorGrid(curFloor);
+    let dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    let validMoves = [];
+
+    for (let d of dirs) {
+      let nr = npc.r + d[0], nc = npc.c + d[1];
+      if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
+        const val = grid[nr][nc];
+        const blocked = curFloor === 0
+          ? (val === 4 || val === 5 || isBuildingTile(val) || val === 3)
+          : (val === 4 || isBuildingTile(val));
+        if (!blocked) {
+          const nextFloor = isLadderTile(val) ? (curFloor === 0 ? 1 : 0) : curFloor;
+          const floorPenalty = nextFloor === (state.thiefUnit.floor || 0) ? 0 : 12;
+          let distanceToThief = Math.abs(nr - state.thiefUnit.r) + Math.abs(nc - state.thiefUnit.c) + floorPenalty;
+          validMoves.push({ r: nr, c: nc, floor: nextFloor, dist: distanceToThief });
+        }
+      }
+    }
+
+    if (validMoves.length === 0) break;
+    validMoves.sort((a, b) => a.dist - b.dist);
+    let minDist = validMoves[0].dist;
+    let bestMoves = validMoves.filter(m => m.dist === minDist);
+    let next = bestMoves[Math.floor(Math.random() * bestMoves.length)];
+
+    npc.r = next.r;
+    npc.c = next.c;
+    npc.floor = next.floor;
+    movedAny = true;
+    if (viewedFloor === npc.floor) {
+      syncNpcPosition(true);
+    } else {
+      syncNpcPosition(false);
+    }
+    syncGameStateToPlayers();
+    await new Promise(resolve => setTimeout(() => resolve(), 350));
+  }
+
+  if (movedAny) {
+    playSound(SOUND_FILES.dogMove);
+  }
+
+  if ((npc.floor || 0) === (state.thiefUnit.floor || 0) && npc.r === state.thiefUnit.r && npc.c === state.thiefUnit.c) {
+    playSound(SOUND_FILES.bite);
+    if (state.thiefSkills.isDisguised) {
+      triggerVFX('jewel', 'NPC MISS!', npc.r, npc.c);
+    } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
+      arrestThief(npc.r, npc.c);
+      return true;
+    } else {
+      triggerVFX('jewel', 'NPC MISS!', npc.r, npc.c);
+    }
+  }
+
+  return tryPoliceNpcAdjacentBite();
+}
+
+// [쥐(🐁) 범위 공격·MISS·스턴·분노상태 판정] 분노상태(isBuffed) 및 조종(isControlled) 여부에 따른 개/고양이 대상 확률 처리
+function checkRatRangeBite(isBuffed = false, isControlled = false) {
+  let dog = state.madDog;
+  if (!dog.active || dog.isScared) return;
+
+  const dFloor = dog.floor || 0;
+  const p = GAME_PROBABILITIES.ratBite;
+  const canHitPolice = dFloor === (state.policeUnit.floor || 0) && isWithinRatBiteRange(dog.r, dog.c, state.policeUnit.r, state.policeUnit.c);
+  const canHitThief = state.thiefLives > 0 && dFloor === (state.thiefUnit.floor || 0) && isWithinRatBiteRange(dog.r, dog.c, state.thiefUnit.r, state.thiefUnit.c);
+
+  const candidates = [];
+  if (canHitPolice) candidates.push('POLICE');
+  if (canHitThief) candidates.push('THIEF');
+  if (candidates.length === 0) return;
+
+  const chosenTarget = candidates.length === 2
+    ? (Math.random() < p.targetPoliceChanceWhenBoth ? 'POLICE' : 'THIEF')
+    : candidates[0];
+
+  if (chosenTarget === 'POLICE') {
+    const roll = Math.random();
+
+    if (isControlled) {
+      const missChance = isBuffed ? p.controlledPolice.missEnraged : p.controlledPolice.missNormal;
+      const stunEnd = isBuffed ? p.controlledPolice.stunEndEnraged : p.controlledPolice.stunEndNormal;
+
+      if (roll < missChance) {
+        triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
+      } else if (roll < stunEnd) {
+        state.policeUnit.skipTurn = true;
+        triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
+      } else {
+        state.policeUnit.penalty = 1;
+        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
+      }
+    } else {
+      const hitChance = isBuffed ? p.normalPolice.hitEnraged : p.normalPolice.hitNormal;
+      const stunChance = isBuffed ? p.normalPolice.stunEnraged : p.normalPolice.stunNormal;
+
+      if (roll >= hitChance) {
+        triggerVFX('jewel', 'MISS!', state.policeUnit.r, state.policeUnit.c);
+      } else if (roll < stunChance) {
+        state.policeUnit.skipTurn = true;
+        triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
+      } else {
+        state.policeUnit.penalty = 1;
+        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
+      }
+    }
+  } else if (chosenTarget === 'THIEF') {
+    const catStunChance = isBuffed ? p.catStun.enraged : p.catStun.normal;
+    if (Math.random() < catStunChance) {
+      state.thiefUnit.stunned = true;
+      triggerVFX('stun', 'STUN!', state.thiefUnit.r, state.thiefUnit.c);
+    } else {
+      triggerVFX('jewel', 'MISS!', state.thiefUnit.r, state.thiefUnit.c);
+    }
+  }
+}
+
+// [쥐(🐁) 자율 행동 및 겁먹음 해제·분노상태 연동] 겁먹음 해제 확률(ratCalmDownChance) 및 분노상태(😡) 이동·공격 연계
+async function moveMadDogNPC() {
+  if (!state.madDog.active) return;
+  let dog = state.madDog;
+
+  if ((dog.controlTurns || 0) > 0) {
+    await new Promise(resolve => {
+      startControlledRatTurn(resolve);
+    });
+    return;
+  }
+
+  const bubble = document.getElementById('maddog-bubble');
+  if (dog.isScared && Math.random() < GAME_PROBABILITIES.ratCalmDownChance) dog.isScared = false;
+
+  const isBuffed = syncRatRageState(false);
+
+  let maxStep = isBuffed ? 3 : 2;
+  let steps = await rollRatDice(maxStep, false);
+
+  if (bubble) {
+    bubble.style.display = 'block';
+    bubble.innerText = dog.isScared ? '😭' : (isBuffed ? '😡' : '찍찍!');
+  }
+
+  let movedAny = false;
+  for (let s = 0; s < steps; s++) {
+    const curFloor = dog.floor || 0;
+    const grid = getFloorGrid(curFloor);
+    let dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    let validMoves = [];
+
+    for (let d of dirs) {
+      let nr = dog.r + d[0], nc = dog.c + d[1];
+      if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
+        const val = grid[nr][nc];
+        const blocked = curFloor === 0
+          ? (val === 4 || val === 5 || isBuildingTile(val) || val === 3)
+          : (val === 4 || val === 5 || isBuildingTile(val));
+        if (!blocked) {
+          const nextFloor = isLadderTile(val) ? (curFloor === 0 ? 1 : 0) : curFloor;
+          let distToPolice = Math.abs(nr - state.policeUnit.r) + Math.abs(nc - state.policeUnit.c);
+          let targetDist = dog.isScared ? -distToPolice : distToPolice;
+          validMoves.push({ r: nr, c: nc, floor: nextFloor, dist: targetDist });
+        }
+      }
+    }
+
+    if (validMoves.length === 0) break;
+    validMoves.sort((a, b) => a.dist - b.dist);
+    let next = validMoves[0];
+
+    dog.r = next.r;
+    dog.c = next.c;
+    dog.floor = next.floor ?? curFloor;
+    movedAny = true;
+    syncMadDogPosition(true);
+    syncGameStateToPlayers();
+    await new Promise(resolve => setTimeout(() => resolve(), 300));
+  }
+
+  if (movedAny) {
+    playSound(SOUND_FILES.ratMove);
+  }
+
+  if (bubble) bubble.style.display = 'none';
+
+  const finalBuffed = syncRatRageState(true);
+  checkRatRangeBite(finalBuffed, false);
+  syncGameStateToPlayers();
+}
+
+// [돌발상황 발생 확률 판정] 이동 완료 후 돌발상황 발생 확률(randomEventChance) 및 3종 이벤트 균등 추첨
+function handlePostMoveEvents(r, c) {
+  document.getElementById('map-board').classList.remove('hide-buildings');
+  let actionDelay = 0;
+  const curFloor = state.thiefUnit.floor || 0;
+
+  if ((state.policeUnit.floor || 0) === curFloor && state.policeUnit.r === state.thiefUnit.r && state.policeUnit.c === state.thiefUnit.c) {
+    if (state.thiefSkills.isDisguised) {
+      triggerVFX('jewel', 'MISS!', r, c);
+      setTimeout(checkWinAndTransition, 1000);
+      return;
+    } else {
+      playSound(SOUND_FILES.bite);
+      arrestThief(state.policeUnit.r, state.policeUnit.c);
+      return;
+    }
+  } else if (state.currentTeam === 'THIEF') {
+    let b = state.buildings.find(x => x.r === r && x.c === c && (x.floor || 0) === curFloor);
+    if (b && b.hasJewel) {
+      b.hasJewel = false;
+      state.jewelsFound++;
+      triggerVFX('jewel', '+1 🍖', r, c);
+      updateHUD();
+      syncGameStateToPlayers();
+      actionDelay = 1500;
+
+      if (state.jewelsFound === 1 && !state.madDog.active) {
+        spawnMadDog();
+        syncGameStateToPlayers();
+        setTimeout(() => {
+          showEventModal("쥐 출현!", "골목길에 사나운 <b>쥐(🐁)</b>가 나타났다!", () => {});
+        }, 500);
+      }
+
+      if (state.jewelsFound === 2 && !state.policeNpc.active) {
+        state.policeNpc.active = true;
+        setTimeout(() => {
+          spawnPoliceNpc();
+          syncGameStateToPlayers();
+          showEventModal("📢 🐕소대 지원 요청", "🍖가 단 1개 남아 비상령이 선포됩니다.<br>🐕기지에서 인공지능 <b>동료NPC (🐩)</b>가 출격해 추격 및 공격을 지원합니다!", () => {});
+        }, 600);
+      }
+    }
+  }
+
+  if (state.thiefLives > 0 && state.jewelsFound < 3 && Math.random() < GAME_PROBABILITIES.randomEventChance) {
+    let currentTeamName = state.currentTeam === 'POLICE' ? 'DOG' : 'CAT';
+    let eventPool = [
+      { id: 'SHORTCUT', title: "✨ 골목 지름길", text: "지름길을 개척해 냈습니다!<br><br><b>[효과] 다음번 주사위 기동 범위 판정에 +1 보너스가 가산됩니다.</b>", action: () => { if (state.currentTeam === 'POLICE') state.policeModifier = 1; else state.thiefModifier = 1; } },
+      { id: 'PUDDLE', title: "💧 물웅덩이", text: "물웅덩이를 밟아 완전히 젖었습니다!<br><br><b>[효과] 다음번 주사위 기동 범위 판정에 -1 페널티가 누적됩니다.</b>", action: () => { if (state.currentTeam === 'POLICE') state.policeModifier = -1; else state.thiefModifier = -1; } },
+      { id: 'GUST', title: "💨 빌딩숲 돌풍", text: "강력한 맞바람이 불어옵니다!<br><br><b>[효과] 다음 턴에는 주사위 결과와 관계없이 기동력이 무조건 3칸으로 제한 고정됩니다.</b>", action: () => { state.forceMoveFixed = 3; } }
+    ];
+    let rolledEvent = eventPool[Math.floor(Math.random() * eventPool.length)];
+    const modalTitle = `🚨 돌발상황: ${currentTeamName}`;
+    state.lastRandomEvent = { id: rolledEvent.id, team: state.currentTeam, title: modalTitle, text: rolledEvent.text, ts: Date.now() };
+    setTimeout(() => { showEventModal(modalTitle, rolledEvent.text, rolledEvent.action); }, actionDelay + 300);
+  } else {
+    setTimeout(checkWinAndTransition, actionDelay + 300);
+  }
+}
 </script>
 </body>
 </html>
