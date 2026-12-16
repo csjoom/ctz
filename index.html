@@ -517,7 +517,7 @@ button.btn-confirm-move:active {
       </div>
 
 
-      <div id="player-net-panel" style="display:none;">
+      <div id="player-net-panel" style="display:block;">
         <div class="net-role-tabs">
           <button id="tab-role-1p" class="net-role-tab active" onclick="selectNetRole('1P')">🐕 1P</button>
           <button id="tab-role-2p" class="net-role-tab" onclick="selectNetRole('2P')">🐈 2P</button>
@@ -796,7 +796,7 @@ function waitForAuthStateReady(auth) {
 
 
 const net = {
-  role: 'LOCAL',
+  role: '1P',
   roomId: null,
   clientId: 'cli_' + Math.random().toString(36).slice(2, 10),
   conns: { '1P': null, '2P': null },
@@ -2378,6 +2378,7 @@ function deleteCustomMapFromEditor() {
 
 refreshMapSelectOptions();
 refreshEditorMapSelectOptions();
+selectNetRole('1P');
 
 
 function getDefaultBoardScale() {
@@ -5345,24 +5346,27 @@ function showResultPopup(title, color, desc) {
   document.getElementById('result-title').style.color = color;
   document.getElementById('result-desc').innerText = desc;
   if (color === '#60a5fa') {
+    modalBox.style.background = 'linear-gradient(135deg, #1e3a8a, #0f172a)';
     modalBox.style.borderColor = '#60a5fa';
-    modalBox.style.boxShadow = '0 0 40px rgba(96, 165, 250, 0.5)';
   } else {
+    modalBox.style.background = 'linear-gradient(135deg, #7f1d1d, #0f172a)';
     modalBox.style.borderColor = '#f87171';
-    modalBox.style.boxShadow = '0 0 40px rgba(248, 113, 113, 0.5)';
   }
   modal.style.display = 'flex';
 }
 
 
 function checkWinAndTransition() {
-  updateHUD();
+  if (postMoveCheckTimer) {
+    clearTimeout(postMoveCheckTimer);
+    postMoveCheckTimer = null;
+  }
   if (state.thiefLives <= 0) {
-    showResultPopup("🐕승리!", "#60a5fa", "🐈 연합의 기력이 모두 소진되었습니다.");
+    showResultPopup("🐕 승리!", "#60a5fa", "목숨 3개를 모두 소진했습니다.");
     return;
   }
   if (state.jewelsFound >= 3) {
-    showResultPopup("🐈승리!", "#f87171", "🍖 3개를 확보했습니다!");
+    showResultPopup("🐈 승리!", "#f87171", "🍖 3개를 모두 확보했습니다.");
     return;
   }
 
@@ -5374,26 +5378,47 @@ function checkWinAndTransition() {
 
 
   if (state.isWinnerTurn) {
-    startRollDice(state.loserTeam, false);
+    state.phase = 'WAIT_SKILL';
+    state.skillWaitActive = true;
+    state.skillWaitTimeLeft = 10;
+    updateHUD();
+    syncGameStateToPlayers();
+    if (skillWaitInterval) clearInterval(skillWaitInterval);
+    skillWaitInterval = setInterval(() => {
+      if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') {
+        clearInterval(skillWaitInterval);
+        skillWaitInterval = null;
+        state.skillWaitActive = false;
+        state.skillWaitTimeLeft = 0;
+        syncTopTimerDisplay();
+        return;
+      }
+      state.skillWaitTimeLeft--;
+      syncTopTimerDisplay();
+      if (state.skillWaitTimeLeft <= 0) {
+        clearInterval(skillWaitInterval);
+        skillWaitInterval = null;
+        state.skillWaitActive = false;
+        state.skillWaitTimeLeft = 0;
+        syncTopTimerDisplay();
+        finishSkillPhase();
+      }
+    }, 1000);
   } else {
     state.skillUsedThisTurn = false;
     state.phase = 'WAIT_QUIZ';
     updateHUD();
+    syncGameStateToPlayers();
   }
 }
 
 
 function startSkillWaitPhase() {
-  if (!hasAvailableSkillsForCurrentTeam()) {
-    finishSkillPhase();
-    return;
-  }
-
-
   state.phase = 'WAIT_SKILL';
   state.skillWaitActive = true;
   state.skillWaitTimeLeft = 10;
   updateHUD();
+  syncGameStateToPlayers();
   if (skillWaitInterval) clearInterval(skillWaitInterval);
   skillWaitInterval = setInterval(() => {
     if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') {
@@ -5413,43 +5438,50 @@ function startSkillWaitPhase() {
       state.skillWaitTimeLeft = 0;
       syncTopTimerDisplay();
       finishSkillPhase();
-      syncGameStateToPlayers();
     }
   }, 1000);
 }
 
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.35,
-  randomEventChance: 0.28,
+  quizBonusChance: 0.45,
+  randomEventChance: 0.10,
+  ratCalmDownChance: 0.25,
+  ratControlledStepWeights: [0.22, 0.22, 0.18, 0.16, 0.12, 0.10],
   dogTaser: {
-    catHitNormal: 0.72,
+    ratScareChance: 0.75,
     catHitProtected: 0.50,
-    ratScareChance: 0.75
+    catHitNormal: 0.85
   },
-  policeNpcHitChance: 0.65,
-  ratCalmDownChance: 0.35,
-  ratControlledStepWeights: [0.10, 0.25, 0.35, 0.20, 0.07, 0.03],
+  policeNpcHitChance: 0.70,
   ratBite: {
-    targetPoliceChanceWhenBoth: 0.55,
-    normalPolice: {
-      hitNormal: 0.75,
-      stunNormal: 0.45,
-      hitEnraged: 0.90,
-      stunEnraged: 0.60
-    },
+    targetPoliceChanceWhenBoth: 0.60,
     controlledPolice: {
-      missNormal: 0.20,
-      stunEndNormal: 0.60,
-      missEnraged: 0.08,
-      stunEndEnraged: 0.68
+      missEnraged: 0.15,
+      missNormal: 0.25,
+      stunEndEnraged: 0.60,
+      stunEndNormal: 0.55
+    },
+    normalPolice: {
+      hitEnraged: 0.85,
+      hitNormal: 0.70,
+      stunEnraged: 0.50,
+      stunNormal: 0.35
     },
     catStun: {
-      normal: 0.60,
-      enraged: 0.80
+      enraged: 0.65,
+      normal: 0.45
     }
   }
 };
+
+
+window.addEventListener('resize', () => {
+  if (document.getElementById('screen-game').classList.contains('active')) {
+    boardScale = getDefaultBoardScale();
+    applyBoardZoom();
+  }
+});
 </script>
 </body>
 </html>
