@@ -4760,70 +4760,36 @@ function checkWinAndTransition() {
 }
 
 const GAME_PROBABILITIES = {
-  // 퀴즈 정답 팀이 주사위 보너스(+1~2칸)를 획득할 확률
   quizBonusChance: 0.7,
-
-  // 이동 후 돌발 이벤트가 발생할 확률
   randomEventChance: 0.03,
-
-  // 동료 NPC(🐩)의 고양이 포획 또는 쥐 겁주기 물기 공격 적중 확률
   policeNpcHitChance: 0.4,
-
-  // 겁먹은 쥐(isScared)가 턴 진행 시 진정할 확률
   ratCalmDownChance: 0.25,
-
-  // 고양이가 쥐를 조종할 때 주사위 이동 칸수(1~6칸)별 가중치 (30%, 30%, 15%, 10%, 10%, 5%)
   ratControlledStepWeights: [0.3, 0.3, 0.15, 0.1, 0.1, 0.05],
-
-  // 개(🐕)의 '😬물기' 스킬 확률
   dogTaser: {
-    // 쥐를 공격했을 때 겁먹은 상태(😱)로 만들 확률 (40%)
     ratScareChance: 0.4,
-    // 고양이가 보호 상태(건물/시작위치/위장)일 때 물기 적중 확률 (25%)
     catHitProtected: 0.25,
-    // 일반 상태의 고양이에게 물기가 적중할 확률 (40%)
     catHitNormal: 0.4
   },
-
-  // 쥐(🐁)의 인접 범위 물기 공격 확률
   ratBite: {
-    // 개와 고양이가 동시에 범위에 있을 때 개를 대상으로 선택할 확률
     targetPoliceChanceWhenBoth: 0.65,
-
-    // 고양이 조종 중 쥐가 개를 공격할 때의 판정 기준 (Math.random() < 값)
     controlledPolice: {
-      // 격노 상태일 때 MISS 구간 상한
       missEnraged: 0.3,
-      // 격노 상태일 때 STUN 구간 상한
       stunEndEnraged: 0.8,
-      // 일반 상태일 때 MISS 구간 상한
       missNormal: 0.6,
-      // 일반 상태일 때 STUN 구간 상한
       stunEndNormal: 0.8
     },
-
-    // 일반/자율 이동 후 쥐가 개를 공격할 때의 판정 기준 (Math.random() < 값)
     normalPolice: {
-      // 격노 상태일 때 공격 적중 상한 ##~₩₩%(주사위 -1), ₩₩%이상 MISS
       hitEnraged: 0.5,
-      // 격노 상태일 때 STUN 구간 상한 0~##% (20%, 20%~50%는 주사위 -1)
       stunEnraged: 0.2,
-      // 일반 상태일 때 공격 적중 상한 ##~₩₩%(주사위 -1), ₩₩%이상 MISS
       hitNormal: 0.35,
-      // 일반 상태일 때 STUN 구간 상한 0~##% (10%, 10%~35%는 주사위 -1)
       stunNormal: 0.1
     },
-
-    // 쥐가 고양이(🐈)를 기절(STUN)시킬 확률
     catStun: {
-      // 격노 상태일 때 고양이 기절 확률 (15%)
       enraged: 0.15,
-      // 일반 상태일 때 고양이 기절 확률 (15%)
       normal: 0.15
     }
   }
 };
-
 
 window.addEventListener('beforeunload', () => {
   destroyPeerIfAny();
