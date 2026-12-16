@@ -3391,6 +3391,8 @@ function executeBiteOnTarget(r, c) {
     clearTaserHighlights();
 
     const scared = Math.random() < GAME_PROBABILITIES.dogTaser.ratScareChance;
+    const vfxType = scared ? 'stun' : 'jewel';
+    const vfxText = scared ? '😱' : 'MISS!';
     if (scared) {
       dog.isScared = true;
       dog.rageTurns = 0;
@@ -3398,13 +3400,11 @@ function executeBiteOnTarget(r, c) {
       let dogHead = document.getElementById('maddog-head');
       if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐀';
       playSfx('bites');
-      triggerVFX('stun', '😱', r, c);
-    } else {
-      triggerVFX('jewel', 'MISS!', r, c);
     }
+    triggerVFX(vfxType, vfxText, r, c, false);
     applyCriticalEventState('BITE_OR_CATCH', {
       ratScared: scared,
-      vfx: { type: scared ? 'stun' : 'jewel', text: scared ? '😱' : 'MISS!', r, c }
+      vfx: { type: vfxType, text: vfxText, r, c }
     }, true);
     finishSkillPhase();
     return true;
@@ -3430,7 +3430,7 @@ function executeBiteOnTarget(r, c) {
       updateHUD();
       setTimeout(() => arrestThief(r, c), 350);
     } else {
-      triggerVFX('jewel', 'MISS!', r, c);
+      triggerVFX('jewel', 'MISS!', r, c, false);
       applyCriticalEventState('BITE_OR_CATCH', {
         vfx: { type: 'jewel', text: 'MISS!', r, c }
       }, true);
@@ -5356,40 +5356,51 @@ function showResultPopup(title, color, desc) {
 
 
 function checkWinAndTransition() {
-  if (postMoveCheckTimer) {
-    clearTimeout(postMoveCheckTimer);
-    postMoveCheckTimer = null;
-  }
   updateHUD();
-
-
   if (state.thiefLives <= 0) {
-    showResultPopup('🐕 승리!', '#60a5fa', '');
+    showResultPopup("🐕승리!", "#60a5fa", "🐈 연합의 기력이 모두 소진되었습니다.");
     return;
   }
   if (state.jewelsFound >= 3) {
-    showResultPopup('🐈 승리!', '#f87171', '모든 🍖 탈취 완료!');
+    showResultPopup("🐈승리!", "#f87171", "🍖 3개를 확보했습니다!");
     return;
   }
 
 
-  advanceTurnSequenceAfterStep();
+  if (state.turnStage === 'WINNER_MOVE' || state.turnStage === 'LOSER_MOVE' || state.turnStage === 'NPC_DOG_TURN' || state.turnStage === 'RAT_TURN') {
+    advanceTurnSequenceAfterStep();
+    return;
+  }
+
+
+  if (state.isWinnerTurn) {
+    startRollDice(state.loserTeam, false);
+  } else {
+    state.skillUsedThisTurn = false;
+    state.phase = 'WAIT_QUIZ';
+    updateHUD();
+  }
 }
 
 
 function startSkillWaitPhase() {
+  if (!hasAvailableSkillsForCurrentTeam()) {
+    finishSkillPhase();
+    return;
+  }
+
+
   state.phase = 'WAIT_SKILL';
   state.skillWaitActive = true;
   state.skillWaitTimeLeft = 10;
   updateHUD();
-
-
   if (skillWaitInterval) clearInterval(skillWaitInterval);
   skillWaitInterval = setInterval(() => {
     if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') {
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
       state.skillWaitActive = false;
+      state.skillWaitTimeLeft = 0;
       syncTopTimerDisplay();
       return;
     }
@@ -5399,64 +5410,46 @@ function startSkillWaitPhase() {
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
       state.skillWaitActive = false;
+      state.skillWaitTimeLeft = 0;
       syncTopTimerDisplay();
-      if (state.phase === 'TASER_TARGETING') {
-        clearTaserHighlights();
-      }
-      if (state.turnStage === 'WINNER_SKILL') {
-        state.turnStage = 'LOSER_MOVE';
-        startRollDice(state.loserTeam, false);
-        syncGameStateToPlayers();
-      } else if (state.isWinnerTurn) {
-        startRollDice(state.loserTeam, false);
-        syncGameStateToPlayers();
-      } else {
-        state.skillUsedThisTurn = false;
-        state.phase = 'WAIT_QUIZ';
-        updateHUD();
-        syncGameStateToPlayers();
-      }
+      finishSkillPhase();
+      syncGameStateToPlayers();
     }
   }, 1000);
 }
 
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.2,
-  randomEventChance: 0.1,
-  policeNpcHitChance: 0.25,
-  ratCalmDownChance: 0.35,
-  ratControlledStepWeights: [0.3, 0.2, 0.2, 0.1, 0.1, 0.1],
+  quizBonusChance: 0.35,
+  randomEventChance: 0.28,
   dogTaser: {
-    ratScareChance: 0.5,
-    catHitProtected: 0.2,
-    catHitNormal: 0.4
+    catHitNormal: 0.72,
+    catHitProtected: 0.50,
+    ratScareChance: 0.75
   },
+  policeNpcHitChance: 0.65,
+  ratCalmDownChance: 0.35,
+  ratControlledStepWeights: [0.10, 0.25, 0.35, 0.20, 0.07, 0.03],
   ratBite: {
-    targetPoliceChanceWhenBoth: 0.65,
-    controlledPolice: {
-      missNormal: 0.2,
-      missEnraged: 0.1,
-      stunEndNormal: 0.4,
-      stunEndEnraged: 0.35
-    },
+    targetPoliceChanceWhenBoth: 0.55,
     normalPolice: {
-      hitNormal: 0.65,
-      hitEnraged: 0.85,
-      stunNormal: 0.15,
-      stunEnraged: 0.25
+      hitNormal: 0.75,
+      stunNormal: 0.45,
+      hitEnraged: 0.90,
+      stunEnraged: 0.60
+    },
+    controlledPolice: {
+      missNormal: 0.20,
+      stunEndNormal: 0.60,
+      missEnraged: 0.08,
+      stunEndEnraged: 0.68
     },
     catStun: {
-      normal: 0.4,
-      enraged: 0.6
+      normal: 0.60,
+      enraged: 0.80
     }
   }
 };
-
-
-(function initDefaultParticipantRole() {
-  selectNetRole('1P');
-})();
 </script>
 </body>
 </html>
