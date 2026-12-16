@@ -530,9 +530,9 @@ button.btn-confirm-move:active {
         <label>🗺️ 작전 구역 테마 선택</label>
         <div class="theme-select-row">
           <select id="map-theme-select" onchange="updateDeleteMapBtn()">
-            <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
-            <option value="park">🌳 센트럴 파크 (중앙 대광장 &amp; 호수)</option>
-            <option value="highway">⚡ 하이웨이 블록 (직선 도로전)</option>
+            <option value="downtown">🏙️ 도시 중심가</option>
+            <option value="park">🌳 센트럴 파크</option>
+            <option value="highway">⚡ 하이웨이 블록</option>
           </select>
           <button id="btn-delete-map" class="btn-red btn-x-delete" onclick="deleteSelectedCustomMap()" style="display:none;" title="선택한 커스텀 맵 삭제">×</button>
         </div>
@@ -550,9 +550,9 @@ button.btn-confirm-move:active {
 
 <div id="modal-host-secret" class="modal-overlay">
   <div class="modal" style="max-width: 340px;">
-    <h3 style="margin-top:0; color:#2563eb; font-size:16px;">HOST 인증</h3>
+    <h3 style="margin-top:0; color:#2563eb; font-size:16px;">관리자 인증</h3>
     <div class="net-row" style="margin-top:12px;">
-      <input type="password" id="host-secret-input" class="net-input" placeholder="인증 코드 입력" onkeydown="if(event.key==='Enter') submitHostSecretCode()">
+      <input type="password" id="host-secret-input" class="net-input" placeholder="Code" onkeydown="if(event.key==='Enter') submitHostSecretCode()">
     </div>
     <p id="host-secret-msg" style="min-height:18px; margin:8px 0 0 0; font-size:12px; font-weight:700; color:#ef4444;"></p>
     <div style="display:flex; gap:6px; margin-top:10px;">
@@ -768,7 +768,7 @@ function ensureFirebaseInit() {
     return null;
   }
   if (!FIREBASE_CONFIG.databaseURL || FIREBASE_CONFIG.databaseURL.includes('YOUR_PROJECT_ID')) {
-    alert('CONFIG에 본인의 설정값(databaseURL 등)을 먼저 입력해주세요!');
+    alert('CONFIG에 본인의 설정값을 먼저 입력해주세요!');
     return null;
   }
   if (!firebase.apps.length) {
@@ -865,7 +865,7 @@ async function submitHostSecretCode() {
   const err = document.getElementById('host-secret-msg');
   const code = (input ? input.value : '').trim();
   if (code !== '821004') {
-    if (err) err.innerText = '인증 코드(821004)가 일치하지 않습니다.';
+    if (err) err.innerText = '불일치';
     return;
   }
 
