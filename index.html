@@ -894,11 +894,11 @@ function selectNetRole(role) {
 
   if (isHost) {
     ensureFirebaseInit();
-    setNetStatus('👑 HOST 모드: [방개설] 버튼을 누르세요.');
+    setNetStatus('[방개설] 버튼을 누르세요.');
   } else {
     const teamLabel = role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
     const joinInput = document.getElementById('join-host-id');
-    setNetStatus(`${teamLabel} 선택됨 — Code를 입력하고 Enter를 누르세요.`);
+    setNetStatus(`${teamLabel} 선택됨`);
     if (joinInput && !joinInput.value.trim()) {
       joinInput.focus();
     }
@@ -911,7 +911,7 @@ async function triggerTitleGoogleLogin() {
   const { auth } = init;
 
   try {
-    setNetStatus('Google 로그인 창을 여는 중...');
+    setNetStatus('로그인 창을 여는 중...');
     const provider = new firebase.auth.GoogleAuthProvider();
     const cred = await auth.signInWithPopup(provider);
     const email = (cred.user && cred.user.email) || '로그인 완료';
@@ -919,7 +919,7 @@ async function triggerTitleGoogleLogin() {
     return true;
   } catch (err) {
     if (err && err.code === 'auth/popup-blocked') {
-      setNetStatus('❌ 팝업이 차단되었습니다. 브라우저 팝업 허용 후 다시 시도하세요.');
+      setNetStatus('❌ 팝업이 차단되었습니다.');
     } else if (err && err.code === 'auth/popup-closed-by-user') {
       setNetStatus('로그인 창이 닫혔습니다.');
     } else {
@@ -989,7 +989,7 @@ async function openHostRoom() {
     if (!hostUser) {
       const ok = await triggerTitleGoogleLogin();
       if (!ok) {
-        setNetStatus('❌ 권한 없음 (상단 VS를 눌러 821004 인증 후 Google 로그인하세요)');
+        setNetStatus('❌ 권한 없음');
         return;
       }
       hostUser = auth.currentUser;
@@ -2011,9 +2011,9 @@ function refreshMapSelectOptions(selectedValue = null) {
   if (!select) return;
   const prevValue = selectedValue || select.value;
   select.innerHTML = `
-    <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
-    <option value="park">🌳 센트럴 파크 (중앙 대광장 &amp; 호수)</option>
-    <option value="highway">⚡ 하이웨이 블록 (직선 도로전)</option>
+    <option value="downtown">🏙️ 도시 중심가</option>
+    <option value="park">🌳 센트럴 파크</option>
+    <option value="highway">⚡ 하이웨이 블록</option>
   `;
   Object.keys(savedCustomMaps).forEach(mapName => {
     const opt = document.createElement('option');
