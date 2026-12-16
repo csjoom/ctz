@@ -4936,7 +4936,12 @@ async function moveMadDogNPC() {
     if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐁';
   }
 
+
+
+
   const isBuffed = syncRatRageState(false);
+
+
 
 
   let maxStep = isBuffed ? 3 : 2;
@@ -4990,6 +4995,9 @@ async function moveMadDogNPC() {
       }
     }
 
+
+
+
     if (validMoves.length === 0) break;
     validMoves.sort((a, b) => a.dist - b.dist);
     let chosenDist = dog.isScared
@@ -4997,6 +5005,9 @@ async function moveMadDogNPC() {
       : validMoves[0].dist;
     let bestMoves = validMoves.filter(m => m.dist === chosenDist);
     let next = bestMoves[Math.floor(Math.random() * bestMoves.length)];
+
+
+
 
     dog.r = next.r;
     dog.c = next.c;
@@ -5120,6 +5131,7 @@ async function executeMovement(r, c, floor = viewedFloor) {
 
   handlePostMoveEvents(r, c);
 }
+
 
 function getCarPath(sr, sc, er, ec) {
   let queue = [{ r: sr, c: sc, path: [{ r: sr, c: sc }] }];
@@ -5352,6 +5364,7 @@ function checkWinAndTransition() {
   advanceTurnSequenceAfterStep();
 }
 
+
 function startSkillWaitPhase() {
   state.phase = 'WAIT_SKILL';
   state.skillWaitActive = true;
@@ -5395,6 +5408,7 @@ function startSkillWaitPhase() {
   }, 1000);
 }
 
+
 const GAME_PROBABILITIES = {
   quizBonusChance: 0.2,
   randomEventChance: 0.1,
@@ -5426,6 +5440,7 @@ const GAME_PROBABILITIES = {
     }
   }
 };
+
 
 (function initDefaultParticipantRole() {
   selectNetRole('1P');
