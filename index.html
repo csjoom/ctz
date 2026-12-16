@@ -542,7 +542,6 @@ button.btn-confirm-move:active {
       <button class="btn-green" onclick="openMapEditor()" style="width:100%; margin:4px 0;">🛠️ 맵 만들기</button>
       <div style="display:flex; gap:6px; margin-top:4px;">
         <button id="btn-start-match" onclick="startMatchFromMain()" style="flex:1; margin:0;">전술 매치 시작</button>
-        <button onclick="resetHostToPlayerLobby()" style="margin:0; background:#cbd5e1; color:#334155; box-shadow:0 3px 0 #94a3b8;">초기화</button>
       </div>
     </div>
   </div>
@@ -877,24 +876,6 @@ async function submitHostSecretCode() {
   const currentUser = fbAuth && fbAuth.currentUser;
   const emailText = (currentUser && currentUser.email) ? ` (${currentUser.email})` : '';
   setNetStatus(`👑 HOST 모드${emailText}: [방개설] 버튼을 누르세요.`);
-}
-
-function resetHostToPlayerLobby() {
-  destroyPeerIfAny();
-  net.role = 'LOCAL';
-  net.roomId = null;
-  ['1P', '2P'].forEach(r => {
-    const el = document.getElementById(`tab-role-${r.toLowerCase()}`);
-    if (el) el.classList.remove('active');
-  });
-  const roleTabs = document.getElementById('player-role-tabs');
-  if (roleTabs) roleTabs.style.display = 'flex';
-  const idRow = document.getElementById('host-room-id-row');
-  if (idRow) idRow.style.display = 'none';
-  document.getElementById('host-net-panel').style.display = 'none';
-  document.getElementById('player-net-panel').style.display = 'block';
-  document.getElementById('host-map-quiz-box').style.display = 'none';
-  setNetStatus('🐕 or 🐈 select');
 }
 
 function selectNetRole(role) {
@@ -1867,11 +1848,7 @@ function applyRemoteStateSync(snap) {
   selectedNpcTarget = snap.selectedNpcTarget || null;
 
   let desiredFloor = viewedFloor;
-  if (net.role === '1P' && (state.currentTeam === 'POLICE' || state.phase === 'NPC_CONTROL_TARGETING')) {
-    desiredFloor = state.phase === 'NPC_CONTROL_TARGETING' ? (state.policeNpc.floor || 0) : (state.policeUnit.floor || 0);
-  } else if (net.role === '2P' && (state.currentTeam === 'THIEF' || state.phase === 'RAT_CONTROL_TARGETING')) {
-    desiredFloor = state.phase === 'RAT_CONTROL_TARGETING' ? (state.madDog.floor || 0) : (state.thiefUnit.floor || 0);
-  } else if (typeof snap.viewedFloor === 'number') {
+  if (typeof snap.viewedFloor === 'number') {
     desiredFloor = snap.viewedFloor;
   }
 
@@ -2931,16 +2908,17 @@ function handleTimeOver() {
 
   const autoTarget = selectedMoveTarget || state.movableCells[0];
   if (autoTarget) {
-    setMoveArrowTarget(autoTarget.r, autoTarget.c, autoTarget.floor || 0);
+    const targetFloor = autoTarget.floor || 0;
+    setMoveArrowTarget(autoTarget.r, autoTarget.c, targetFloor);
     if (net.role === '1P' || net.role === '2P') {
-      sendToHost({ type: 'PLAYER_ACTION', action: 'SELECT_TILE', r: autoTarget.r, c: autoTarget.c, floor: autoTarget.floor || 0 });
+      sendToHost({ type: 'PLAYER_ACTION', action: 'SELECT_TILE', r: autoTarget.r, c: autoTarget.c, floor: targetFloor });
       setTimeout(() => {
         sendToHost({ type: 'PLAYER_ACTION', action: 'CONFIRM_MOVE' });
       }, 150);
     } else {
       document.getElementById('map-board').classList.remove('hide-buildings');
       triggerVFX('jewel', '자동이동', autoTarget.r, autoTarget.c);
-      setTimeout(() => executeMovement(autoTarget.r, autoTarget.c, autoTarget.floor || 0), 350);
+      setTimeout(() => executeMovement(autoTarget.r, autoTarget.c, targetFloor), 350);
     }
   } else {
     clearHighlights();
@@ -3158,7 +3136,7 @@ async function rollRatDice(maxStep = 2, isControlled = false) {
   const bubble = document.getElementById('maddog-bubble');
   if (bubble) {
     bubble.style.display = 'block';
-    bubble.style.background = '#1e3a8a';
+    bubble.background = '#1e3a8a';
     bubble.style.color = '#ffffff';
     bubble.style.borderColor = '#60a5fa';
     let rollTimer = setInterval(() => {
@@ -3298,6 +3276,7 @@ async function confirmControlledRatMove() {
   if (state.phase !== 'RAT_CONTROL_TARGETING' || !selectedRatTarget) return;
 
   const target = selectedRatTarget;
+  const targetFloor = target.floor || 0;
   const doneCallback = pendingRatControlResolve;
   pendingRatControlResolve = null;
 
@@ -3320,13 +3299,21 @@ async function confirmControlledRatMove() {
     state.madDog.c = step.c;
     state.madDog.floor = stepFloor;
     movedAny = true;
-    if (viewedFloor !== stepFloor) {
+    if (stepFloor !== viewedFloor && i === target.path.length - 1) {
       renderGameBoardFloor(stepFloor);
     }
     syncMadDogPosition(true);
     syncGameStateToPlayers();
     await new Promise(resolve => setTimeout(() => resolve(), 300));
   }
+
+  state.madDog.r = target.r;
+  state.madDog.c = target.c;
+  state.madDog.floor = targetFloor;
+  if (viewedFloor !== targetFloor) {
+    renderGameBoardFloor(targetFloor);
+  }
+  syncMadDogPosition(movedAny);
 
   if (movedAny) {
     playSound(SOUND_FILES.ratMove);
@@ -3476,6 +3463,7 @@ async function confirmControlledNpcMove() {
   if (state.phase !== 'NPC_CONTROL_TARGETING' || !selectedNpcTarget) return;
 
   const target = selectedNpcTarget;
+  const targetFloor = target.floor || 0;
   const doneCallback = pendingNpcControlResolve;
   pendingNpcControlResolve = null;
 
@@ -3493,13 +3481,21 @@ async function confirmControlledNpcMove() {
     state.policeNpc.c = step.c;
     state.policeNpc.floor = stepFloor;
     movedAny = true;
-    if (viewedFloor !== stepFloor) {
+    if (stepFloor !== viewedFloor && i === target.path.length - 1) {
       renderGameBoardFloor(stepFloor);
     }
     syncNpcPosition(true);
     syncGameStateToPlayers();
     await new Promise(resolve => setTimeout(() => resolve(), 300));
   }
+
+  state.policeNpc.r = target.r;
+  state.policeNpc.c = target.c;
+  state.policeNpc.floor = targetFloor;
+  if (viewedFloor !== targetFloor) {
+    renderGameBoardFloor(targetFloor);
+  }
+  syncNpcPosition(movedAny);
 
   if (movedAny) {
     playSound(SOUND_FILES.dogMove);
@@ -3556,24 +3552,26 @@ function useDisguise() {
 }
 
 function setMoveArrowTarget(r, c, floor = viewedFloor) {
+  const targetFloor = floor || 0;
+  if (viewedFloor !== targetFloor) {
+    renderGameBoardFloor(targetFloor);
+  }
   clearMoveArrowTarget();
-  if ((floor || 0) === viewedFloor) {
-    const cell = document.getElementById(`cell-${r}-${c}`);
-    if (cell) {
-      const arrow = document.createElement('div');
-      arrow.className = 'move-target-arrow';
-      arrow.id = 'move-target-arrow';
-      arrow.innerText = '▼';
-      cell.appendChild(arrow);
-    }
+  const cell = document.getElementById(`cell-${r}-${c}`);
+  if (cell) {
+    const arrow = document.createElement('div');
+    arrow.className = 'move-target-arrow';
+    arrow.id = 'move-target-arrow';
+    arrow.innerText = '▼';
+    cell.appendChild(arrow);
   }
 
   if (state.phase === 'RAT_CONTROL_TARGETING') {
-    selectedRatTarget = ratControlTargets.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0)) || null;
+    selectedRatTarget = ratControlTargets.find(item => item.r === r && item.c === c && (item.floor || 0) === targetFloor) || null;
   } else if (state.phase === 'NPC_CONTROL_TARGETING') {
-    selectedNpcTarget = npcControlTargets.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0)) || null;
+    selectedNpcTarget = npcControlTargets.find(item => item.r === r && item.c === c && (item.floor || 0) === targetFloor) || null;
   } else {
-    selectedMoveTarget = { r, c, floor: floor || 0 };
+    selectedMoveTarget = { r, c, floor: targetFloor };
   }
   updateMoveConfirmButton();
 }
@@ -3813,17 +3811,21 @@ function finishSkillPhase() {
 }
 
 function handleTileClick(r, c, floor = viewedFloor) {
+  const clickedFloor = floor ?? viewedFloor;
   if (state.phase === 'MOVE') {
-    if (state.movableCells.some(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0))) {
-      setMoveArrowTarget(r, c, floor || 0);
+    const matched = state.movableCells.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (clickedFloor || 0));
+    if (matched) {
+      setMoveArrowTarget(r, c, matched.floor || 0);
     }
   } else if (state.phase === 'RAT_CONTROL_TARGETING') {
-    if (ratControlTargets.some(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0))) {
-      setMoveArrowTarget(r, c, floor || 0);
+    const matched = ratControlTargets.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (clickedFloor || 0));
+    if (matched) {
+      setMoveArrowTarget(r, c, matched.floor || 0);
     }
   } else if (state.phase === 'NPC_CONTROL_TARGETING') {
-    if (npcControlTargets.some(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0))) {
-      setMoveArrowTarget(r, c, floor || 0);
+    const matched = npcControlTargets.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (clickedFloor || 0));
+    if (matched) {
+      setMoveArrowTarget(r, c, matched.floor || 0);
     }
   }
 }
@@ -4475,7 +4477,8 @@ async function moveMadDogNPC() {
 async function executeMovement(r, c, floor = viewedFloor) {
   const movingTeam = state.currentTeam;
   let u = movingTeam === 'POLICE' ? state.policeUnit : state.thiefUnit;
-  let targetCell = state.movableCells.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0));
+  const requestedFloor = floor ?? viewedFloor;
+  let targetCell = state.movableCells.find(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (requestedFloor || 0));
   if (!targetCell) return;
 
   stopJuiceTimer();
@@ -4495,13 +4498,22 @@ async function executeMovement(r, c, floor = viewedFloor) {
     u.c = step.c;
     u.floor = stepFloor;
     movedAny = true;
-    if (viewedFloor !== stepFloor) {
+    if (stepFloor !== viewedFloor && i === path.length - 1) {
       renderGameBoardFloor(stepFloor);
     }
     syncTokenPosition(movingTeam, true);
     syncGameStateToPlayers();
     await new Promise(resolve => setTimeout(() => resolve(), 550));
   }
+
+  const finalFloor = targetCell.floor || 0;
+  u.r = targetCell.r;
+  u.c = targetCell.c;
+  u.floor = finalFloor;
+  if (viewedFloor !== finalFloor) {
+    renderGameBoardFloor(finalFloor);
+  }
+  syncTokenPosition(movingTeam, movedAny);
 
   if (movedAny) {
     if (movingTeam === 'POLICE') {
