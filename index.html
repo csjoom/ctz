@@ -1663,12 +1663,57 @@ function applyRemoteStartGame(payload) {
   if (payload.snapshot) applyRemoteStateSync(payload.snapshot);
 }
 
+let remoteDiceAnimPlaying = false;
+
+function playRemoteDiceRollAnimation(finalHtml, finalDesc) {
+  if (remoteDiceAnimPlaying) return;
+  remoteDiceAnimPlaying = true;
+  stopClientDiceSpinPreview();
+
+  const diceDisplay = document.getElementById('dice-display');
+  const diceDesc = document.getElementById('dice-desc');
+  const rollBtn = document.getElementById('btn-dice-roll');
+  const confBtn = document.getElementById('btn-dice-confirm');
+  const activeTeam = state.diceTemp.team || state.currentTeam;
+
+  if (rollBtn) rollBtn.style.display = 'none';
+  if (confBtn) confBtn.style.display = 'none';
+  if (diceDisplay) {
+    diceDisplay.classList.remove('dice-anim');
+    void diceDisplay.offsetWidth;
+    diceDisplay.classList.add('dice-anim');
+  }
+
+  const diceFaces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  let rolls = 0;
+  const rollInterval = setInterval(() => {
+    const tempFace = diceFaces[Math.floor(Math.random() * 6)];
+    if (diceDisplay) diceDisplay.innerText = tempFace;
+    rolls++;
+    if (rolls > 11) {
+      clearInterval(rollInterval);
+      remoteDiceAnimPlaying = false;
+      if (diceDisplay) {
+        diceDisplay.classList.remove('dice-anim');
+        diceDisplay.innerHTML = finalHtml;
+      }
+      if (diceDesc) diceDesc.innerHTML = finalDesc;
+      if (confBtn) {
+        confBtn.style.display = 'block';
+        confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
+      }
+    }
+  }, 60);
+}
+
 function applyRemoteStateSync(snap) {
   if (!snap) return;
   const prevPhase = state.phase;
   const prevTeam = state.currentTeam;
   const prevToken = skillJuiceSyncToken;
   const prevTimerEndAt = state.turnTimerEndAt || 0;
+  const prevDiceRolled = Boolean(state.diceRolled);
+  const prevDiceModalOpen = Boolean(state.diceModalOpen);
   if (typeof snap.skillJuiceSyncToken === 'number') {
     skillJuiceSyncToken = snap.skillJuiceSyncToken;
   }
@@ -1758,39 +1803,40 @@ function applyRemoteStateSync(snap) {
   }
 
   const diceModalEl = document.getElementById('modal-dice');
-  if (net.role === 'HOST') {
-    if (diceModalEl) diceModalEl.style.display = 'none';
-  } else {
-    const dm = snap.diceModal;
-    if (dm && dm.open) {
-      diceModalEl.style.display = 'flex';
-      document.getElementById('dice-title').innerHTML = dm.title;
-      const myDiceTurn = canCurrentUserControlTeam(state.diceTemp.team || state.currentTeam);
-      const rollBtn = document.getElementById('btn-dice-roll');
-      const confBtn = document.getElementById('btn-dice-confirm');
+  const dm = snap.diceModal;
+  if (dm && dm.open) {
+    diceModalEl.style.display = 'flex';
+    document.getElementById('dice-title').innerHTML = dm.title;
+    const myDiceTurn = canCurrentUserControlTeam(state.diceTemp.team || state.currentTeam);
+    const rollBtn = document.getElementById('btn-dice-roll');
+    const confBtn = document.getElementById('btn-dice-confirm');
 
-      if (state.diceRolled && dm.showConfirm) {
+    if (state.diceRolled && dm.showConfirm) {
+      if (!prevDiceRolled && prevDiceModalOpen && !clientDiceSpinTimer) {
+        playRemoteDiceRollAnimation(dm.diceHtml, dm.desc);
+      } else if (!remoteDiceAnimPlaying) {
         stopClientDiceSpinPreview();
         document.getElementById('dice-display').innerHTML = dm.diceHtml;
         document.getElementById('dice-desc').innerHTML = dm.desc;
         rollBtn.style.display = 'none';
         confBtn.style.display = 'block';
         confBtn.disabled = !myDiceTurn;
-      } else if (!clientDiceSpinTimer) {
-        document.getElementById('dice-display').innerHTML = dm.diceHtml;
-        document.getElementById('dice-desc').innerHTML = dm.desc;
-        rollBtn.style.display = dm.showRoll ? 'block' : 'none';
-        rollBtn.disabled = !myDiceTurn || state.diceRolled;
-        confBtn.style.display = dm.showConfirm ? 'block' : 'none';
-        confBtn.disabled = !myDiceTurn;
       }
-    } else {
-      stopClientDiceSpinPreview();
-      diceModalEl.style.display = 'none';
+    } else if (!clientDiceSpinTimer && !remoteDiceAnimPlaying) {
+      document.getElementById('dice-display').innerHTML = dm.diceHtml;
+      document.getElementById('dice-desc').innerHTML = dm.desc;
+      rollBtn.style.display = dm.showRoll ? 'block' : 'none';
+      rollBtn.disabled = !myDiceTurn || state.diceRolled;
+      confBtn.style.display = dm.showConfirm ? 'block' : 'none';
+      confBtn.disabled = !myDiceTurn;
     }
+  } else {
+    remoteDiceAnimPlaying = false;
+    stopClientDiceSpinPreview();
+    diceModalEl.style.display = 'none';
   }
 
-  if (state.phase === 'MOVE' && isMyActiveTurn()) {
+  if (state.phase === 'MOVE') {
     stopLocalSkillWaitTimer();
     if (prevPhase !== 'MOVE' || prevTeam !== state.currentTeam || prevTimerEndAt !== state.turnTimerEndAt || !juiceTimerInterval) {
       startJuiceTimer();
@@ -2662,8 +2708,7 @@ function updateHUD() {
 
 function startJuiceTimer() {
   stopJuiceTimer();
-  const canRunTimer = (net.role === 'LOCAL') || (net.role !== 'HOST' && isMyActiveTurn());
-  if (!canRunTimer) return;
+  const canTriggerTimeOver = (net.role === 'LOCAL') || (net.role !== 'HOST' && isMyActiveTurn());
 
   if (!state.turnTimerEndAt || state.turnTimerEndAt <= Date.now()) {
     state.turnTimerEndAt = Date.now() + 10000;
@@ -2682,13 +2727,15 @@ function startJuiceTimer() {
     else if (timeLeft > 3) document.body.style.backgroundColor = 'var(--bg)';
     if (remainingMs <= 0) {
       stopJuiceTimer();
-      handleTimeOver();
+      if (canTriggerTimeOver) {
+        handleTimeOver();
+      }
     }
   };
 
   renderTick();
   juiceTimerInterval = setInterval(() => {
-    if (state.phase !== 'MOVE' || !canRunTimer) {
+    if (state.phase !== 'MOVE') {
       stopJuiceTimer();
       return;
     }
@@ -2700,7 +2747,7 @@ function stopJuiceTimer() {
   clearInterval(juiceTimerInterval);
   juiceTimerInterval = null;
   const timerEl = document.getElementById('juice-timer');
-  if (timerEl) timerEl.style.display = 'none';
+  if (timerEl && !localSkillWaitInterval) timerEl.style.display = 'none';
   document.body.style.backgroundColor = 'var(--bg)';
 }
 
@@ -2910,7 +2957,7 @@ function useTaser() {
 
   let t = state.thiefUnit;
   let dog = state.madDog;
-  let dirs = [[-1, 0], [0, -1], [0, 1], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+  let dirs = [[0, 0], [-1, 0], [0, -1], [0, 1], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
 
   const inRangeCat = (state.thiefLives > 0 && (t.floor || 0) === pFloor && dirs.some(d => p.r + d[0] === t.r && p.c + d[1] === t.c));
   const inRangeRat = (dog && dog.active && !dog.isScared && (dog.floor || 0) === pFloor && dirs.some(d => p.r + d[0] === dog.r && p.c + d[1] === dog.c));
@@ -3727,6 +3774,7 @@ function resolveQuiz(winner) {
 
 function startRollDice(team, isWinnerTurn) {
   stopClientDiceSpinPreview();
+  remoteDiceAnimPlaying = false;
   let currentPlayer = team === 'POLICE' ? state.policeUnit : state.thiefUnit;
 
   if (team === 'THIEF' && currentPlayer.skipTurn) {
@@ -3791,14 +3839,6 @@ function startRollDice(team, isWinnerTurn) {
       ? `💫스턴상태!`
       : `💫주사위를 굴리지 못함`;
 
-    if (net.role === 'HOST') {
-      modalDice.style.display = 'none';
-      rollBtn.style.display = 'none';
-      confBtn.style.display = 'block';
-      syncGameStateToPlayers();
-      return;
-    }
-
     modalDice.style.display = 'flex';
     diceTitle.innerHTML = state.diceTitleHtml;
     rollBtn.style.display = 'none';
@@ -3816,14 +3856,6 @@ function startRollDice(team, isWinnerTurn) {
 
   state.diceDisplayHtml = '⚀';
   state.diceDescHtml = "";
-
-  if (net.role === 'HOST') {
-    modalDice.style.display = 'none';
-    rollBtn.style.display = 'block';
-    confBtn.style.display = 'none';
-    syncGameStateToPlayers();
-    return;
-  }
 
   modalDice.style.display = 'flex';
   diceTitle.innerHTML = state.diceTitleHtml;
@@ -3845,7 +3877,7 @@ function rollDiceSequence() {
 
   const isHost = net.role === 'HOST';
   const activeTeam = state.diceTemp.team || state.currentTeam;
-  const canAnimateLocally = !isHost && (net.role === 'LOCAL' || canCurrentUserControlTeam(activeTeam));
+  const canAnimateLocally = true;
   const rollBtn = document.getElementById('btn-dice-roll');
   const confBtn = document.getElementById('btn-dice-confirm');
   const diceDisplay = document.getElementById('dice-display');
@@ -3884,13 +3916,11 @@ function rollDiceSequence() {
         state.diceDescHtml = `💫스턴 상태!`;
         state.quizBonus = 0;
         state.thiefModifier = 0;
-        if (!isHost) {
-          diceDisplay.classList.remove('dice-anim');
-          diceDisplay.innerHTML = state.diceDisplayHtml;
-          diceDesc.innerHTML = state.diceDescHtml;
-          confBtn.style.display = 'block';
-          confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
-        }
+        diceDisplay.classList.remove('dice-anim');
+        diceDisplay.innerHTML = state.diceDisplayHtml;
+        diceDesc.innerHTML = state.diceDescHtml;
+        confBtn.style.display = 'block';
+        confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
         syncGameStateToPlayers();
         return;
       }
@@ -3904,13 +3934,11 @@ function rollDiceSequence() {
         state.quizBonus = 0;
         if (activeTeam === 'POLICE') state.policeModifier = 0;
         else state.thiefModifier = 0;
-        if (!isHost) {
-          diceDisplay.classList.remove('dice-anim');
-          diceDisplay.innerHTML = state.diceDisplayHtml;
-          diceDesc.innerHTML = state.diceDescHtml;
-          confBtn.style.display = 'block';
-          confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
-        }
+        diceDisplay.classList.remove('dice-anim');
+        diceDisplay.innerHTML = state.diceDisplayHtml;
+        diceDesc.innerHTML = state.diceDescHtml;
+        confBtn.style.display = 'block';
+        confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
         syncGameStateToPlayers();
         return;
       }
@@ -3956,13 +3984,11 @@ function rollDiceSequence() {
         state.diceDescHtml = `💀 <b>오답팀 페널티!</b><br>무조건 <b>정확히 ${state.movePoints}칸</b> 떨어진 타일을 누른 뒤 <b>[이동]</b>을 누르세요.`;
       }
 
-      if (!isHost) {
-        diceDisplay.classList.remove('dice-anim');
-        diceDisplay.innerHTML = state.diceDisplayHtml;
-        diceDesc.innerHTML = state.diceDescHtml;
-        confBtn.style.display = 'block';
-        confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
-      }
+      diceDisplay.classList.remove('dice-anim');
+      diceDisplay.innerHTML = state.diceDisplayHtml;
+      diceDesc.innerHTML = state.diceDescHtml;
+      confBtn.style.display = 'block';
+      confBtn.disabled = !canCurrentUserControlTeam(activeTeam);
       syncGameStateToPlayers();
     }
   }, 60);
@@ -3970,6 +3996,7 @@ function rollDiceSequence() {
 
 function confirmDice() {
   stopClientDiceSpinPreview();
+  remoteDiceAnimPlaying = false;
   state.diceModalOpen = false;
   state.diceRolled = false;
   document.getElementById('modal-dice').style.display = 'none';
@@ -4074,9 +4101,7 @@ function calcMovablePaths() {
     updateMoveConfirmButton();
   } else {
     updateMoveConfirmButton();
-    if (net.role === 'LOCAL' || isMyActiveTurn()) {
-      startJuiceTimer();
-    }
+    startJuiceTimer();
   }
 }
 
@@ -4621,36 +4646,40 @@ function checkWinAndTransition() {
 }
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.45,
-  randomEventChance: 0.03,
-  ratControlledStepWeights: [10, 15, 20, 20, 20, 15],
+  quizBonusChance: 0.7,
+  randomEventChance: 0.7,
+  policeNpcHitChance: 0.4,
+  ratCalmDownChance: 0.25,
+  ratControlledStepWeights: [0.3, 0.3, 0.15, 0.1, 0.1, 0.05],
+  dogTaser: {
+    ratScareChance: 0.4,
+    catHitProtected: 0.25,
+    catHitNormal: 0.4
+  },
   ratBite: {
-    targetPoliceChanceWhenBoth: 0.65,
+    targetPoliceChanceWhenBoth: 0.5,
     controlledPolice: {
-      missNormal: 0.30,
-      missEnraged: 0.15,
-      stunEndNormal: 0.80,
-      stunEndEnraged: 0.80
+      missEnraged: 0.5,
+      missNormal: 0.65,
+      stunEndEnraged: 0.7,
+      stunEndNormal: 0.85
     },
     normalPolice: {
-      hitNormal: 0.60,
-      hitEnraged: 0.70,
-      stunNormal: 0.40,
-      stunEnraged: 0.50
+      hitEnraged: 0.55,
+      hitNormal: 0.35,
+      stunEnraged: 0.2,
+      stunNormal: 0.1
     },
     catStun: {
-      normal: 0.15,
-      enraged: 0.15
+      enraged: 0.35,
+      normal: 0.2
     }
-  },
-  ratCalmDownChance: 0.25,
-  policeNpcHitChance: 0.70,
-  dogTaser: {
-    ratScareChance: 0.80,
-    catHitProtected: 0.20,
-    catHitNormal: 0.60
   }
 };
+
+window.addEventListener('beforeunload', () => {
+  destroyPeerIfAny();
+});
 </script>
 </body>
 </html>
