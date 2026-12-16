@@ -453,6 +453,7 @@ button.btn-confirm-move:active {
 
     <div class="net-box">
       <div class="net-role-tabs">
+        <button id="tab-role-host" class="net-role-tab" onclick="selectNetRole('HOST')">👑 HOST</button>
         <button id="tab-role-1p" class="net-role-tab" onclick="selectNetRole('1P')">🐕 1P</button>
         <button id="tab-role-2p" class="net-role-tab" onclick="selectNetRole('2P')">🐈 2P</button>
       </div>
@@ -829,6 +830,13 @@ function openHostSecretModal() {
   input.value = '';
   modal.style.display = 'flex';
   setTimeout(() => input.focus(), 50);
+}
+
+function closeHostSecretModal() {
+  const modal = document.getElementById('modal-host-secret');
+  const input = document.getElementById('host-secret-input');
+  if (input) input.value = '';
+  if (modal) modal.style.display = 'none';
 }
 
 async function submitHostSecretCode() {
@@ -2718,7 +2726,7 @@ function updateHUD() {
   const showMySkillCountdown = state.phase === 'WAIT_SKILL' && localSkillWaitInterval;
 
   if (state.phase === 'WAIT_QUIZ') {
-    msg.innerText = (net.role === 'HOST') ? "Quiz!";
+    msg.innerText = (net.role === 'HOST') ? "Quiz!" : "Quiz!";
     if (btn) btn.disabled = (net.role === 'HOST');
   } else if (state.phase === 'WAIT_SKILL') {
     if (!showMySkillCountdown) {
