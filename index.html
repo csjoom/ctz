@@ -21,8 +21,11 @@
   --text: #334155; --panel-bg: rgba(255, 255, 255, 0.92);
 }
 
+* { box-sizing: border-box; }
+
 body {
-  font-family: 'Pretendard', sans-serif; background-color: var(--bg); color: var(--text);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg); color: var(--text);
   margin: 0; overflow: hidden; display: flex; flex-direction: column; height: 100vh; height: 100dvh; width: 100vw;
   -webkit-user-select: none; user-select: none;
   transition: background-color 0.15s ease;
@@ -33,24 +36,39 @@ body {
 
 .screen { display: none; width: 100%; height: 100%; box-sizing: border-box; position: relative; }
 .screen.active { display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.menu-box { text-align: center; background: var(--board-bg); padding: 28px 32px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; width: 380px; max-width: 92vw; max-height: 94dvh; overflow-y: auto; }
-h1 { margin: 0 0 8px 0; font-size: 34px; letter-spacing: -1px; }
-button {
-  background: #64b5f6; color: white; border: none; padding: 11px 20px; font-size: 14px; font-weight: bold;
-  border-radius: 10px; cursor: pointer; margin: 4px; transition: all 0.15s; box-shadow: 0 4px 0 #42a5f5;
+
+/* 로비 메뉴 스타일 */
+.menu-box {
+  width: 390px;
+  max-width: 94vw;
+  max-height: 94dvh;
+  overflow-y: auto;
+  text-align: center;
+  background: #ffffff;
+  padding: 28px 26px;
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  border: 1px solid #e2e8f0;
 }
-button:active { transform: translateY(3px); box-shadow: 0 1px 0 #42a5f5; }
-button:disabled { background: #cbd5e1; box-shadow: 0 4px 0 #94a3b8; cursor: not-allowed !important; transform: none !important; }
-button.btn-red { background: #ff8a80; box-shadow: 0 4px 0 #ff5252; }
-button.btn-blue { background: #90caf9; color: #1e3a8a; box-shadow: 0 4px 0 #64b5f6; }
-button.btn-green { background: #10b981; color: white; box-shadow: 0 4px 0 #059669; }
-button.btn-purple { background: #a855f7; color: white; box-shadow: 0 4px 0 #7e22ce; }
-button.btn-amber { background: #f59e0b; color: #1e293b; box-shadow: 0 4px 0 #d97706; }
-button.btn-skill { background: #10b981; box-shadow: 0 4px 0 #059669; }
-button.btn-skill-grooming { background: #ec4899; color: #ffffff; box-shadow: 0 4px 0 #be185d; }
-button.btn-skill-control { background: #f59e0b; color: #1e293b; box-shadow: 0 4px 0 #d97706; }
-button.btn-skill-support { background: #3b82f6; color: #ffffff; box-shadow: 0 4px 0 #1d4ed8; }
-button.btn-skill-taser { background: #8b5cf6; box-shadow: 0 4px 0 #7c3aed; }
+h1 { margin: 0 0 8px 0; font-size: 34px; letter-spacing: -1px; }
+
+button {
+  background: #3b82f6; color: white; border: none; padding: 11px 20px; font-size: 14px; font-weight: 700;
+  border-radius: 10px; cursor: pointer; margin: 4px; transition: transform 0.1s ease, background-color 0.15s ease;
+  box-shadow: 0 3px 0 #1d4ed8;
+}
+button:active { transform: translateY(2px); box-shadow: 0 1px 0 #1d4ed8; }
+button:disabled { background: #cbd5e1; box-shadow: 0 3px 0 #94a3b8; cursor: not-allowed !important; transform: none !important; }
+button.btn-red { background: #ff8a80; box-shadow: 0 3px 0 #ff5252; }
+button.btn-blue { background: #60a5fa; color: #0f172a; box-shadow: 0 3px 0 #3b82f6; }
+button.btn-green { background: #10b981; color: white; box-shadow: 0 3px 0 #059669; }
+button.btn-purple { background: #a855f7; color: white; box-shadow: 0 3px 0 #7e22ce; }
+button.btn-amber { background: #f59e0b; color: #1e293b; box-shadow: 0 3px 0 #d97706; }
+button.btn-skill { background: #10b981; box-shadow: 0 3px 0 #059669; }
+button.btn-skill-grooming { background: #ec4899; color: #ffffff; box-shadow: 0 3px 0 #be185d; }
+button.btn-skill-control { background: #f59e0b; color: #1e293b; box-shadow: 0 3px 0 #d97706; }
+button.btn-skill-support { background: #3b82f6; color: #ffffff; box-shadow: 0 3px 0 #1d4ed8; }
+button.btn-skill-taser { background: #8b5cf6; box-shadow: 0 3px 0 #7c3aed; }
 
 button.btn-confirm-move {
   background: #f59e0b;
@@ -66,30 +84,60 @@ button.btn-confirm-move:active {
   box-shadow: 0 1px 0 #b45309;
 }
 
+/* 로비 네트워크 박스 스타일 */
 .net-box {
-  text-align: left; background: #f8fafc; padding: 14px; border-radius: 14px;
-  border: 1px solid #e2e8f0; margin-bottom: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 14px;
+  text-align: left;
 }
 .net-box label { font-weight: 800; font-size: 13px; color: #475569; display: block; margin-bottom: 6px; }
-.net-role-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-.net-role-tab { flex: 1; padding: 8px 6px; font-size: 12px; margin: 0; border-radius: 8px; background: #e2e8f0; color: #334155; box-shadow: 0 3px 0 #cbd5e1; }
+.net-role-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+.net-role-tab {
+  flex: 1; padding: 8px 6px; font-size: 12px; margin: 0; border-radius: 10px;
+  background: #e2e8f0; color: #334155; box-shadow: 0 3px 0 #cbd5e1;
+}
 .net-role-tab.active { background: #2563eb; color: #ffffff; box-shadow: 0 3px 0 #1d4ed8; }
-.net-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.net-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .net-input {
-  flex: 1; padding: 9px 11px; border-radius: 8px; border: 1px solid #cbd5e1;
-  background: #ffffff; color: var(--text); font-size: 13px; font-weight: 600; outline: none; min-width: 0;
+  flex: 1; min-width: 0; padding: 9px 11px; border-radius: 8px; border: 1px solid #cbd5e1;
+  background: #ffffff; color: #0f172a; font-size: 13px; font-weight: 600; outline: none;
 }
-.net-status {
-  margin-top: 8px; font-size: 12px; font-weight: 700; color: #0f172a;
-  background: #eff6ff; border: 1px solid #bfdbfe; padding: 8px 10px; border-radius: 8px;
-  line-height: 1.4; word-break: break-all;
-}
-.net-slot-badges { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.net-slot-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .net-badge {
-  font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px;
   background: #e2e8f0; color: #475569;
 }
 .net-badge.on { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.net-status {
+  margin-top: 10px; padding: 9px 11px; border-radius: 8px;
+  background: #eff6ff; border: 1px solid #bfdbfe; color: #0f172a;
+  font-size: 12px; font-weight: 700; line-height: 1.4; word-break: break-all;
+}
+
+.theme-selector-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  text-align: left;
+}
+.theme-selector-box label {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  color: #475569;
+  margin-bottom: 6px;
+}
+.theme-select-row { display: flex; gap: 6px; align-items: center; }
+.theme-select-row select {
+  flex: 1; padding: 9px 10px; border-radius: 8px; border: 1px solid #cbd5e1;
+  background: #ffffff; font-family: inherit; font-size: 13px; font-weight: 600;
+  color: #334155; outline: none; cursor: pointer;
+}
 
 .host-ctrl-bar {
   position: fixed; bottom: 15px; left: 50%; transform: translateX(-50%); z-index: 980;
@@ -399,8 +447,8 @@ button.btn-confirm-move:active {
 .taser-range .tile-floor-inner { background-color: #93c5fd !important; animation: taser-range-blink 0.5s infinite alternate; }
 .taser-target .tile-floor-inner { background-color: #ef4444 !important; animation: taser-enemy-blink 0.2s infinite alternate; cursor: crosshair; }
 
-.modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(4px); display: none; justify-content: center; align-items: center; z-index: 2000; }
-.modal { background: var(--board-bg); padding: 26px; border-radius: 16px; width: 90%; max-width: 430px; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.12); border: 1px solid #e2e8f0; }
+.modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(4px); display: none; justify-content: center; align-items: center; z-index: 2000; padding: 16px; }
+.modal { background: var(--board-bg); padding: 24px; border-radius: 16px; width: 100%; max-width: 430px; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.16); border: 1px solid #e2e8f0; }
 .modal-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 15px; }
 
 .secret-answer-box { background: #f1f5f9; padding: 12px; border-radius: 8px; margin: 15px 0; border: 1px dashed #cbd5e1; }
@@ -436,11 +484,6 @@ button.btn-confirm-move:active {
 .vfx-flash-stun { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(139, 92, 246, 0.6); animation: flash-fade 0.4s forwards; }
 .vfx-flash-bite { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(249, 115, 22, 0.5); animation: flash-fade 0.4s forwards; }
 @keyframes flash-fade { 0%{opacity:1;} 100%{opacity:0;} }
-
-.theme-selector-box { margin-bottom: 14px; text-align: left; background: #f8fafc; padding: 12px 14px; border-radius: 12px; border: 1px solid #e2e8f0; }
-.theme-selector-box label { font-weight: bold; font-size: 13px; color: #475569; display: block; margin-bottom: 6px; }
-.theme-select-row { display: flex; gap: 6px; align-items: center; }
-.theme-select-row select { flex: 1; padding: 9px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; font-family: inherit; font-size: 13px; color: var(--text); outline: none; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -448,8 +491,8 @@ button.btn-confirm-move:active {
 
 <div id="screen-main" class="screen active">
   <div class="menu-box">
-    <h1 style="color:#42a5f5; cursor:pointer;" onclick="openHostCodeModal()" title="HOST 접속">🐕 <span id="title-vs-btn">VS</span> 🐈</h1>
-    <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss & Bark with Rat</p>
+    <h1 style="color:#42a5f5;">🐕 <span id="title-vs-trigger" style="cursor:pointer;" onclick="openHostSecretModal()" title="HOST 인증">VS</span> 🐈</h1>
+    <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss &amp; Bark with Rat</p>
 
     <div class="net-box">
       <div id="player-role-tabs" class="net-role-tabs">
@@ -459,7 +502,7 @@ button.btn-confirm-move:active {
 
       <div id="host-net-panel" style="display:none;">
         <div class="net-row">
-          <input type="text" id="host-room-input" class="net-input" placeholder="code">
+          <input type="text" id="host-room-input" class="net-input" placeholder="code.">
           <button id="btn-open-room" class="btn-green" onclick="openHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">방개설</button>
         </div>
         <div class="net-row" id="host-room-id-row" style="display:none;">
@@ -474,7 +517,7 @@ button.btn-confirm-move:active {
 
       <div id="player-net-panel">
         <div class="net-row">
-          <input type="text" id="join-host-id" class="net-input" placeholder="Code">
+          <input type="text" id="join-host-id" class="net-input" placeholder="Code" onkeydown="if(event.key==='Enter') joinHostRoom()">
           <button id="btn-join-room" class="btn-green" onclick="joinHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">Enter</button>
         </div>
       </div>
@@ -488,28 +531,34 @@ button.btn-confirm-move:active {
         <div class="theme-select-row">
           <select id="map-theme-select" onchange="updateDeleteMapBtn()">
             <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
-            <option value="park">🌳 센트럴 파크 (중앙 대광장 & 호수)</option>
+            <option value="park">🌳 센트럴 파크 (중앙 대광장 &amp; 호수)</option>
             <option value="highway">⚡ 하이웨이 블록 (직선 도로전)</option>
           </select>
+          <button id="btn-delete-map" class="btn-red btn-x-delete" onclick="deleteSelectedCustomMap()" style="display:none;" title="선택한 커스텀 맵 삭제">×</button>
         </div>
       </div>
 
       <button class="btn-blue" onclick="changeScreen('screen-quiz')" style="width:100%; margin:4px 0;">퀴즈 구성</button>
       <button class="btn-green" onclick="openMapEditor()" style="width:100%; margin:4px 0;">🛠️ 맵 만들기</button>
-      <button id="btn-start-match" onclick="startMatchFromMain()" style="width:100%; margin:4px 0;">전술 매치 시작</button>
+      <div style="display:flex; gap:6px; margin-top:4px;">
+        <button id="btn-start-match" onclick="startMatchFromMain()" style="flex:1; margin:0;">전술 매치 시작</button>
+        <button onclick="resetHostToPlayerLobby()" style="margin:0; background:#cbd5e1; color:#334155; box-shadow:0 3px 0 #94a3b8;">초기화</button>
+      </div>
     </div>
   </div>
 </div>
 
-<div id="modal-host-code" class="modal-overlay">
-  <div class="modal">
-    <h3 style="color:#2563eb; margin-top:0; font-size:17px;">HOST 인증</h3>
+<div id="modal-host-secret" class="modal-overlay">
+  <div class="modal" style="max-width: 340px;">
+    <h3 style="margin-top:0; color:#2563eb; font-size:16px;">HOST 인증</h3>
     <div class="net-row" style="margin-top:12px;">
-      <input type="password" id="host-passcode-input" class="net-input" placeholder="821004" onkeydown="if(event.key==='Enter')submitHostCodeModal()">
-      <button class="btn-green" onclick="submitHostCodeModal()" style="margin:0; padding:9px 14px; font-size:13px;">제출</button>
+      <input type="password" id="host-secret-input" class="net-input" placeholder="인증 코드 입력" onkeydown="if(event.key==='Enter') submitHostSecretCode()">
     </div>
-    <p id="host-passcode-error" style="color:#ef4444; font-size:12px; font-weight:700; margin:8px 0 0 0; min-height:18px;"></p>
-    <button onclick="closeHostCodeModal()" style="background:#cbd5e1; color:#334155; box-shadow:0 3px 0 #94a3b8; margin-top:10px; padding:7px 14px; font-size:12px;">닫기</button>
+    <p id="host-secret-msg" style="min-height:18px; margin:8px 0 0 0; font-size:12px; font-weight:700; color:#ef4444;"></p>
+    <div style="display:flex; gap:6px; margin-top:10px;">
+      <button class="btn-green" onclick="submitHostSecretCode()" style="flex:1; margin:0;">제출</button>
+      <button onclick="closeHostSecretModal()" style="flex:1; margin:0; background:#cbd5e1; color:#334155; box-shadow:0 3px 0 #94a3b8;">취소</button>
+    </div>
   </div>
 </div>
 
@@ -531,7 +580,7 @@ button.btn-confirm-move:active {
       <button onclick="addQuiz()">등록</button>
     </div>
     <div class="quiz-list" id="quiz-list"></div>
-    <button onclick="changeScreen('screen-main')" style="width:100%; margin-top:12px; background:#94a3b8; box-shadow: 0 4px 0 #64748b;">메인 화면으로</button>
+    <button onclick="changeScreen('screen-main')" style="width:100%; margin-top:12px; background:#94a3b8; box-shadow: 0 3px 0 #64748b;">메인 화면으로</button>
   </div>
 </div>
 
@@ -570,7 +619,7 @@ button.btn-confirm-move:active {
 
     <div class="editor-bottom">
       <input type="file" id="map-json-input" accept=".json" style="display:none;" onchange="importCustomMapJson(event)">
-      <button onclick="changeScreen('screen-main')" style="padding:8px 16px; font-size:14px; background:#94a3b8; box-shadow:0 4px 0 #64748b;">메인화면으로 돌아가기</button>
+      <button onclick="changeScreen('screen-main')" style="padding:8px 16px; font-size:14px; background:#94a3b8; box-shadow:0 3px 0 #64748b;">메인화면으로 돌아가기</button>
     </div>
   </div>
 </div>
@@ -612,7 +661,7 @@ button.btn-confirm-move:active {
     <span id="host-judge-group" style="display:none; align-items:center; gap:4px; width: 100%">
       <button class="btn-blue" onclick="resolveQuiz('POLICE')">🐕 정답</button>
       <button class="btn-red" onclick="resolveQuiz('THIEF')">🐈 정답</button>
-      <button onclick="passQuiz()" style="background:#cbd5e1; color:#1e293b; box-shadow:0 4px 0 #94a3b8;">PASS</button>
+      <button onclick="passQuiz()" style="background:#cbd5e1; color:#1e293b; box-shadow:0 3px 0 #94a3b8;">PASS</button>
     </span>
   </div>
 
@@ -645,7 +694,7 @@ button.btn-confirm-move:active {
       <button class="btn-green" onclick="pushQuizToPlayers()">📤 퀴즈 전송</button>
       <button class="btn-blue" onclick="resolveQuiz('POLICE')">🐕소대 정답</button>
       <button class="btn-red" onclick="resolveQuiz('THIEF')">🐈연합 정답</button>
-      <button onclick="passQuiz()" style="background:#cbd5e1; color:#334155; box-shadow: 0 4px 0 #94a3b8;">PASS!</button>
+      <button onclick="passQuiz()" style="background:#cbd5e1; color:#334155; box-shadow: 0 3px 0 #94a3b8;">PASS!</button>
     </div>
   </div>
 </div>
@@ -664,7 +713,7 @@ button.btn-confirm-move:active {
   <div class="modal event-modal">
     <h3 id="event-title">🚨돌발 이벤트 발생</h3>
     <div class="event-card-body" id="event-desc">이벤트 원인 연산 중...</div>
-    <button id="btn-event-confirm" class="btn-blue" style="width: 100%; background:#fbbf24; color:#1e1b4b; box-shadow: 0 4px 0 #d97706;">확인</button>
+    <button id="btn-event-confirm" class="btn-blue" style="width: 100%; background:#fbbf24; color:#1e1b4b; box-shadow: 0 3px 0 #d97706;">확인</button>
   </div>
 </div>
 
@@ -796,31 +845,31 @@ function stopClientDiceSpinPreview() {
   if (diceDisplay) diceDisplay.classList.remove('dice-anim');
 }
 
-function openHostCodeModal() {
-  const modal = document.getElementById('modal-host-code');
-  const input = document.getElementById('host-passcode-input');
-  const err = document.getElementById('host-passcode-error');
+function openHostSecretModal() {
+  const modal = document.getElementById('modal-host-secret');
+  const input = document.getElementById('host-secret-input');
+  const err = document.getElementById('host-secret-msg');
   if (err) err.innerText = '';
   if (input) input.value = '';
   if (modal) modal.style.display = 'flex';
-  setTimeout(() => input && input.focus(), 50);
+  setTimeout(() => input && input.focus(), 40);
 }
 
-function closeHostCodeModal() {
-  const modal = document.getElementById('modal-host-code');
+function closeHostSecretModal() {
+  const modal = document.getElementById('modal-host-secret');
   if (modal) modal.style.display = 'none';
 }
 
-async function submitHostCodeModal() {
-  const input = document.getElementById('host-passcode-input');
-  const err = document.getElementById('host-passcode-error');
+async function submitHostSecretCode() {
+  const input = document.getElementById('host-secret-input');
+  const err = document.getElementById('host-secret-msg');
   const code = (input ? input.value : '').trim();
   if (code !== '821004') {
-    if (err) err.innerText = '코드가 올바르지 않습니다.';
+    if (err) err.innerText = '인증 코드(821004)가 일치하지 않습니다.';
     return;
   }
 
-  closeHostCodeModal();
+  closeHostSecretModal();
   const loggedIn = await triggerTitleGoogleLogin();
   if (!loggedIn) return;
 
@@ -828,6 +877,24 @@ async function submitHostCodeModal() {
   const currentUser = fbAuth && fbAuth.currentUser;
   const emailText = (currentUser && currentUser.email) ? ` (${currentUser.email})` : '';
   setNetStatus(`👑 HOST 모드${emailText}: [방개설] 버튼을 누르세요.`);
+}
+
+function resetHostToPlayerLobby() {
+  destroyPeerIfAny();
+  net.role = 'LOCAL';
+  net.roomId = null;
+  ['1P', '2P'].forEach(r => {
+    const el = document.getElementById(`tab-role-${r.toLowerCase()}`);
+    if (el) el.classList.remove('active');
+  });
+  const roleTabs = document.getElementById('player-role-tabs');
+  if (roleTabs) roleTabs.style.display = 'flex';
+  const idRow = document.getElementById('host-room-id-row');
+  if (idRow) idRow.style.display = 'none';
+  document.getElementById('host-net-panel').style.display = 'none';
+  document.getElementById('player-net-panel').style.display = 'block';
+  document.getElementById('host-map-quiz-box').style.display = 'none';
+  setNetStatus('🐕 or 🐈 select');
 }
 
 function selectNetRole(role) {
@@ -850,13 +917,9 @@ function selectNetRole(role) {
   } else {
     const teamLabel = role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
     const joinInput = document.getElementById('join-host-id');
-    setNetStatus(`${teamLabel} 모드: 방 코드를 입력하고 [Enter]하세요.`);
-    if (joinInput) {
-      if (joinInput.value.trim()) {
-        joinHostRoom();
-      } else {
-        joinInput.focus();
-      }
+    setNetStatus(`${teamLabel} 선택됨 — Code를 입력하고 Enter를 누르세요.`);
+    if (joinInput && !joinInput.value.trim()) {
+      joinInput.focus();
     }
   }
 }
@@ -945,7 +1008,7 @@ async function openHostRoom() {
     if (!hostUser) {
       const ok = await triggerTitleGoogleLogin();
       if (!ok) {
-        setNetStatus('❌ 권한 없음 (상단 타이틀을 눌러 821004 인증 후 Google 로그인하세요)');
+        setNetStatus('❌ 권한 없음 (상단 VS를 눌러 821004 인증 후 Google 로그인하세요)');
         return;
       }
       hostUser = auth.currentUser;
@@ -1971,14 +2034,9 @@ function refreshMapSelectOptions(selectedValue = null) {
   if (!select) return;
   const prevValue = selectedValue || select.value;
   select.innerHTML = `
-    <option value="downtown">🏙️ 도시 중심가</option>
-    <option value="park">🌳 센트럴 파크</option>
-    <option value="highway">⚡ 하이웨이 블록</option>
-    <option value="canal">🌉 운하 도시</option>
-    <option value="maze">🌲 미로 숲</option>
-    <option value="crossroads">🚦 십자 교차로</option>
-    <option value="forest">🌳 호수 공원</option>
-    <option value="fortress">🏰 요새 지대</option>
+    <option value="downtown">🏙️ 도시 중심가 (골목 미로)</option>
+    <option value="park">🌳 센트럴 파크 (중앙 대광장 &amp; 호수)</option>
+    <option value="highway">⚡ 하이웨이 블록 (직선 도로전)</option>
   `;
   Object.keys(savedCustomMaps).forEach(mapName => {
     const opt = document.createElement('option');
@@ -2736,7 +2794,7 @@ function updateHUD() {
   const showMySkillCountdown = state.phase === 'WAIT_SKILL' && localSkillWaitInterval;
 
   if (state.phase === 'WAIT_QUIZ') {
-    msg.innerText = (net.role === 'HOST') ? "Quiz!" : "Quiz!";
+    msg.innerText = "Quiz!";
     if (btn) btn.disabled = (net.role === 'HOST');
   } else if (state.phase === 'WAIT_SKILL') {
     if (!showMySkillCountdown) {
@@ -2751,9 +2809,7 @@ function updateHUD() {
     if (btn) btn.disabled = true;
   } else if (state.phase === 'MOVE' || state.phase === 'ANIMATING') {
     const tName = state.currentTeam === 'POLICE' ? '🐕' : '🐈';
-    msg.innerText = state.phase === 'MOVE'
-      ? `${tName}`
-      : `${tName}`;
+    msg.innerText = `${tName}`;
     if (btn) btn.disabled = true;
   } else if (state.phase === 'TASER_TARGETING') {
     msg.innerText = "Skill..";
@@ -4767,6 +4823,7 @@ const GAME_PROBABILITIES = {
     }
   }
 };
+
 
 window.addEventListener('beforeunload', () => {
   destroyPeerIfAny();
