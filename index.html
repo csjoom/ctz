@@ -448,19 +448,20 @@ button.btn-confirm-move:active {
 
 <div id="screen-main" class="screen active">
   <div class="menu-box">
-    <h1 style="color:#42a5f5; cursor:pointer;" onclick="openHostSecretModal()" title="Google 로그인">🐕 VS 🐈</h1>
+    <h1 style="color:#42a5f5; cursor:pointer;" onclick="triggerTitleGoogleLogin()" title="Google 로그인">🐕 VS 🐈</h1>
     <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss & Bark with Rat</p>
 
     <div class="net-box">
       <div class="net-role-tabs">
+        <button id="tab-role-host" class="net-role-tab active" onclick="selectNetRole('HOST')">👑 HOST</button>
         <button id="tab-role-1p" class="net-role-tab" onclick="selectNetRole('1P')">🐕 1P</button>
         <button id="tab-role-2p" class="net-role-tab" onclick="selectNetRole('2P')">🐈 2P</button>
       </div>
 
-      <div id="host-net-panel" style="display:none;">
+      <div id="host-net-panel">
         <div class="net-row">
-          <input type="text" id="host-room-input" class="net-input" placeholder="code.">
-          <button id="btn-open-room" class="btn-green" onclick="openHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">방개설</button>
+          <input type="text" id="host-room-input" class="net-input" placeholder="Code">
+          <button id="btn-open-room" class="btn-green" onclick="openHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">방 개설</button>
         </div>
         <div class="net-row" id="host-room-id-row" style="display:none;">
           <input type="text" id="host-room-id-display" class="net-input" readonly>
@@ -472,7 +473,7 @@ button.btn-confirm-move:active {
         </div>
       </div>
 
-      <div id="player-net-panel">
+      <div id="player-net-panel" style="display:none;">
         <div class="net-row">
           <input type="text" id="join-host-id" class="net-input" placeholder="Code">
           <button id="btn-join-room" class="btn-green" onclick="joinHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">Enter</button>
@@ -482,7 +483,7 @@ button.btn-confirm-move:active {
       <div id="net-status-text" class="net-status">🐕 or 🐈 select</div>
     </div>
 
-    <div id="host-map-quiz-box" style="display:none;">
+    <div id="host-map-quiz-box">
       <div class="theme-selector-box">
         <label>🗺️ 작전 구역 테마 선택</label>
         <div class="theme-select-row">
@@ -520,19 +521,6 @@ button.btn-confirm-move:active {
     </div>
     <div class="quiz-list" id="quiz-list"></div>
     <button onclick="changeScreen('screen-main')" style="width:100%; margin-top:12px; background:#94a3b8; box-shadow: 0 4px 0 #64748b;">메인 화면으로</button>
-  </div>
-</div>
-
-<div id="modal-host-secret" class="modal-overlay">
-  <div class="modal" style="max-width: 340px;">
-    <h3 style="margin-top:0; color:#2563eb; font-size:16px;">HOST 인증</h3>
-    <div class="net-row" style="margin-top:12px;">
-      <input type="password" id="host-secret-input" class="net-input" placeholder="인증 코드 입력" onkeydown="if(event.key==='Enter') submitHostSecretCode()">
-    </div>
-    <div style="display:flex; gap:6px; margin-top:12px;">
-      <button class="btn-green" onclick="submitHostSecretCode()" style="flex:1; margin:0;">제출</button>
-      <button onclick="closeHostSecretModal()" style="flex:1; margin:0; background:#cbd5e1; color:#334155; box-shadow:0 4px 0 #94a3b8;">취소</button>
-    </div>
   </div>
 </div>
 
@@ -814,40 +802,16 @@ function selectNetRole(role) {
     setNetStatus('👑 HOST 모드: [방 개설] 버튼을 누르세요.');
   } else {
     const teamLabel = role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`${teamLabel} 모드: 방 코드를 입력하고 [입장]하세요.`);
-  }
-}
-
-function closeHostSecretModal() {
-  const modal = document.getElementById('modal-host-secret');
-  const input = document.getElementById('host-secret-input');
-  if (input) input.value = '';
-  if (modal) modal.style.display = 'none';
-}
-
-function openHostSecretModal() {
-  const modal = document.getElementById('modal-host-secret');
-  const input = document.getElementById('host-secret-input');
-  if (!modal || !input) return;
-  input.value = '';
-  modal.style.display = 'flex';
-  setTimeout(() => input.focus(), 50);
-}
-
-async function submitHostSecretCode() {
-  const input = document.getElementById('host-secret-input');
-  const code = input ? input.value.trim() : '';
-  if (code !== '821004') {
-    alert('코드가 일치하지 않습니다.');
-    if (input) {
-      input.value = '';
-      input.focus();
+    const joinInput = document.getElementById('join-host-id');
+    setNetStatus(`${teamLabel} 모드: 방 코드를 입력하고 [Enter]하세요.`);
+    if (joinInput) {
+      if (joinInput.value.trim()) {
+        joinHostRoom();
+      } else {
+        joinInput.focus();
+      }
     }
-    return;
   }
-  closeHostSecretModal();
-  selectNetRole('HOST');
-  await triggerTitleGoogleLogin();
 }
 
 async function triggerTitleGoogleLogin() {
@@ -930,7 +894,7 @@ async function openHostRoom() {
     setNetStatus('권한 확인 중...');
     const hostUser = await waitForAuthStateReady(auth);
     if (!hostUser) {
-      setNetStatus('❌ 권한 없음');
+      setNetStatus('❌ 권한 없음 (상단 타이틀을 눌러 Google 로그인 후 시도하세요)');
       return;
     }
 
@@ -1149,6 +1113,8 @@ let selectedNpcTarget = null;
 let pendingRatControlResolve = null;
 let pendingNpcControlResolve = null;
 
+// 타일 코드:
+// 0: 도로(1F), 1: 개집(좌), 2: 🐕기지, 3: 🐈기지, 4: 나무, 5: 물, 6: 개집(우), 7: 🪜 계단(1F↔B1), 8: 🕳️ 지하통로(B1)
 const MAP_PRESETS = {
   downtown: [
     [2,0,0,1,0,0,4,0,0,0],
