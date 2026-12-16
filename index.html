@@ -1351,7 +1351,6 @@ let npcControlTargets = [];
 let selectedNpcTarget = null;
 let pendingRatControlResolve = null;
 let pendingNpcControlResolve = null;
-let biteEmptyTileSelected = false;
 
 
 const MAP_PRESETS = {
@@ -2038,8 +2037,6 @@ function buildStateSnapshot() {
     selectedMoveTarget,
     selectedRatTarget,
     selectedNpcTarget,
-    taserRangeIds: Array.from(document.querySelectorAll('.tile.taser-range')).map(el => el.id),
-    taserTargetIds: Array.from(document.querySelectorAll('.tile.taser-target')).map(el => el.id),
     eventModal: {
       open: evModal ? evModal.style.display === 'flex' : false,
       title: document.getElementById('event-title')?.innerText || '',
@@ -2085,7 +2082,6 @@ function applyRemoteStateSync(snap) {
 
   const prevNpcActive = state.policeNpc.active;
   const prevDogActive = state.madDog.active;
-  const keepLocalBiteSelection = (net.role === '1P' && state.phase === 'TASER_TARGETING');
 
 
   Object.assign(state, s);
@@ -2103,7 +2099,7 @@ function applyRemoteStateSync(snap) {
 
 
   let desiredFloor = viewedFloor;
-  if (net.role === '1P' && (state.currentTeam === 'POLICE' || state.phase === 'NPC_CONTROL_TARGETING' || state.phase === 'TASER_TARGETING')) {
+  if (net.role === '1P' && (state.currentTeam === 'POLICE' || state.phase === 'NPC_CONTROL_TARGETING')) {
     desiredFloor = state.phase === 'NPC_CONTROL_TARGETING' ? (state.policeNpc.floor || 0) : (state.policeUnit.floor || 0);
   } else if (net.role === '2P' && (state.currentTeam === 'THIEF' || state.phase === 'RAT_CONTROL_TARGETING')) {
     desiredFloor = state.phase === 'RAT_CONTROL_TARGETING' ? (state.madDog.floor || 0) : (state.thiefUnit.floor || 0);
@@ -2132,21 +2128,6 @@ function applyRemoteStateSync(snap) {
 
 
   reapplyVisualHighlightsOnCurrentFloor();
-  if (!keepLocalBiteSelection) {
-    clearTaserHighlights();
-
-
-    if (state.phase === 'TASER_TARGETING') {
-      (snap.taserRangeIds || []).forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.classList.add('taser-range');
-      });
-      (snap.taserTargetIds || []).forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.classList.add('taser-target');
-      });
-    }
-  }
 
 
   const boardEl = document.getElementById('map-board');
@@ -2752,7 +2733,6 @@ function initGame(fromRemote = false) {
   selectedNpcTarget = null;
   pendingRatControlResolve = null;
   pendingNpcControlResolve = null;
-  biteEmptyTileSelected = false;
   net.isLocalAnimating = false;
   net.localDiceRolling = false;
   if (postMoveCheckTimer) {
@@ -3107,7 +3087,7 @@ function syncTopTimerDisplay() {
   if (hostTimerEl) hostTimerEl.style.display = 'none';
   if (!timerEl) return;
 
-  if (state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING' || state.phase === 'RAT_CONTROL_TARGETING' || state.phase === 'NPC_CONTROL_TARGETING') {
+  if (state.phase === 'WAIT_SKILL' || state.phase === 'RAT_CONTROL_TARGETING' || state.phase === 'NPC_CONTROL_TARGETING') {
     if (!state.skillWaitActive || (state.skillWaitTimeLeft ?? 0) <= 0) {
       timerEl.style.display = 'none';
       return;
@@ -3173,11 +3153,6 @@ function updateHUD() {
     msg.innerText = state.phase === 'MOVE'
       ? `${getFloorLabel(viewedFloor)}`
       : `${tName}`;
-    if (btn) btn.disabled = true;
-  } else if (state.phase === 'TASER_TARGETING') {
-    msg.innerText = biteEmptyTileSelected
-      ? "빈칸 선택됨 · [😬물기]로 취소 또는 대상 선택 후 [😬물기]"
-      : "대상/빈칸 선택 후 [😬물기] 실행";
     if (btn) btn.disabled = true;
   }
 
@@ -3298,7 +3273,7 @@ function updateSkillsUI() {
   const groomingBtn = document.getElementById('btn-skill-grooming');
   const disguiseBtn = document.getElementById('btn-skill-disguise');
   const controlBtn = document.getElementById('btn-skill-control');
-  const isSkillActivePhase = (state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING');
+  const isSkillActivePhase = (state.phase === 'WAIT_SKILL');
   const canUseWinnerSkill = isSkillActivePhase && !state.skillUsedThisTurn && state.isWinnerTurn;
 
 
@@ -3309,7 +3284,7 @@ function updateSkillsUI() {
   if (isSkillActivePhase && state.currentTeam === 'POLICE' && canUseBiteNow()) {
     taserBtn.style.display = 'block';
     taserBtn.disabled = !allowDogSkill;
-    taserBtn.innerHTML = state.phase === 'TASER_TARGETING' ? `😬물기 실행` : `😬물기`;
+    taserBtn.innerHTML = `😬물기`;
   } else {
     taserBtn.style.display = 'none';
     taserBtn.disabled = true;
@@ -3360,10 +3335,9 @@ function updateSkillsUI() {
 
 
 function useGrooming() {
-  if ((state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') || state.currentTeam !== 'THIEF' || !canUseGroomingNow()) return;
+  if (state.phase !== 'WAIT_SKILL' || state.currentTeam !== 'THIEF' || !canUseGroomingNow()) return;
 
 
-  clearTaserHighlights();
   state.groomingUsedThisTurn = true;
   state.skillUsedThisTurn = true;
 
@@ -3382,15 +3356,39 @@ function useGrooming() {
 }
 
 
-function executeBiteOnTarget(r, c) {
-  let t = state.thiefUnit;
-  let dog = state.madDog;
-  const pFloor = state.policeUnit.floor || 0;
+function useTaser() {
+  if (state.phase !== 'WAIT_SKILL' || !canUseBiteNow() || state.currentTeam !== 'POLICE') return;
 
-  if (dog && dog.active && (dog.floor || 0) === pFloor && r === dog.r && c === dog.c) {
-    state.skillUsedThisTurn = true;
-    clearTaserHighlights();
+  state.skillUsedThisTurn = true;
+  updateSkillsUI();
 
+  const p = state.policeUnit;
+  const pFloor = p.floor || 0;
+  const t = state.thiefUnit;
+  const dog = state.madDog;
+
+  const adjacentTargets = [];
+  if (state.thiefLives > 0 && (t.floor || 0) === pFloor && isWithinAdjacent8Range(p.r, p.c, t.r, t.c)) {
+    adjacentTargets.push({ kind: 'CAT', r: t.r, c: t.c });
+  }
+  if (dog && dog.active && !dog.isScared && (dog.floor || 0) === pFloor && isWithinAdjacent8Range(p.r, p.c, dog.r, dog.c)) {
+    adjacentTargets.push({ kind: 'RAT', r: dog.r, c: dog.c });
+  }
+
+  if (adjacentTargets.length === 0) {
+    triggerVFX('jewel', 'MISS!', p.r, p.c, false);
+    applyCriticalEventState('BITE_OR_CATCH', {
+      vfx: { type: 'jewel', text: 'MISS!', r: p.r, c: p.c }
+    }, true);
+    state.phase = 'ANIMATING';
+    updateHUD();
+    setTimeout(() => finishSkillPhase(), 450);
+    return;
+  }
+
+  const chosen = adjacentTargets[Math.floor(Math.random() * adjacentTargets.length)];
+
+  if (chosen.kind === 'RAT') {
     const scared = Math.random() < GAME_PROBABILITIES.dogTaser.ratScareChance;
     const vfxType = scared ? 'stun' : 'jewel';
     const vfxText = scared ? '😱' : 'MISS!';
@@ -3402,109 +3400,39 @@ function executeBiteOnTarget(r, c) {
       if (dogHead && dogHead.firstChild) dogHead.firstChild.nodeValue = '🐀';
       playSfx('bites');
     }
-    triggerVFX(vfxType, vfxText, r, c, false);
+    triggerVFX(vfxType, vfxText, chosen.r, chosen.c, false);
     applyCriticalEventState('BITE_OR_CATCH', {
       ratScared: scared,
-      vfx: { type: vfxType, text: vfxText, r, c }
+      vfx: { type: vfxType, text: vfxText, r: chosen.r, c: chosen.c }
     }, true);
-    finishSkillPhase();
-    return true;
-  }
-
-  if ((t.floor || 0) === pFloor && r === t.r && c === t.c) {
-    state.skillUsedThisTurn = true;
-    clearTaserHighlights();
-
-    let tr = state.thiefUnit.r;
-    let tc = state.thiefUnit.c;
-    let isInBuilding = isBuildingTile(getFloorGrid(state.thiefUnit.floor || 0)[tr]?.[tc]);
-    let isAtStart = (state.thiefUnit.floor || 0) === 0 && (layout[tr][tc] === 3 || (tr === 9 && tc === 9));
-    let isDisguised = state.thiefSkills.isDisguised;
-    let taserAccuracy = (isInBuilding || isAtStart || isDisguised)
-      ? GAME_PROBABILITIES.dogTaser.catHitProtected
-      : GAME_PROBABILITIES.dogTaser.catHitNormal;
-
-    if (Math.random() < taserAccuracy) {
-      playSfx('bites');
-      triggerVFX('stun', '물기!', r, c);
-      state.phase = 'ANIMATING';
-      updateHUD();
-      setTimeout(() => arrestThief(r, c), 350);
-    } else {
-      triggerVFX('jewel', 'MISS!', r, c, false);
-      applyCriticalEventState('BITE_OR_CATCH', {
-        vfx: { type: 'jewel', text: 'MISS!', r, c }
-      }, true);
-      state.phase = 'ANIMATING';
-      updateHUD();
-      setTimeout(() => finishSkillPhase(), 550);
-    }
-    return true;
-  }
-
-  return false;
-}
-
-
-function useTaser() {
-  if (!canUseBiteNow() || state.currentTeam !== 'POLICE') return;
-
-  if (state.phase === 'TASER_TARGETING') {
-    if (biteEmptyTileSelected) {
-      biteEmptyTileSelected = false;
-      clearTaserHighlights();
-      state.phase = 'WAIT_SKILL';
-      updateHUD();
-      return;
-    }
-    if (selectedMoveTarget) {
-      executeBiteOnTarget(selectedMoveTarget.r, selectedMoveTarget.c);
-    }
+    state.phase = 'ANIMATING';
+    updateHUD();
+    setTimeout(() => finishSkillPhase(), 450);
     return;
   }
 
-  if (state.phase !== 'WAIT_SKILL') return;
+  const isInBuilding = isBuildingTile(getFloorGrid(t.floor || 0)[t.r]?.[t.c]);
+  const isAtStart = (t.floor || 0) === 0 && (layout[t.r][t.c] === 3 || (t.r === 9 && t.c === 9));
+  const isDisguised = state.thiefSkills.isDisguised;
+  const taserAccuracy = (isInBuilding || isAtStart || isDisguised)
+    ? GAME_PROBABILITIES.dogTaser.catHitProtected
+    : GAME_PROBABILITIES.dogTaser.catHitNormal;
 
-  biteEmptyTileSelected = false;
-  state.phase = 'TASER_TARGETING';
-  clearMoveArrowTarget();
-  clearTaserHighlights();
-
-
-  let p = state.policeUnit;
-  const pFloor = p.floor || 0;
-  if (viewedFloor !== pFloor) {
-    renderGameBoardFloor(pFloor);
+  if (Math.random() < taserAccuracy) {
+    playSfx('bites');
+    triggerVFX('stun', '물기!', chosen.r, chosen.c);
+    state.phase = 'ANIMATING';
+    updateHUD();
+    setTimeout(() => arrestThief(chosen.r, chosen.c), 300);
+  } else {
+    triggerVFX('jewel', 'MISS!', chosen.r, chosen.c, false);
+    applyCriticalEventState('BITE_OR_CATCH', {
+      vfx: { type: 'jewel', text: 'MISS!', r: chosen.r, c: chosen.c }
+    }, true);
+    state.phase = 'ANIMATING';
+    updateHUD();
+    setTimeout(() => finishSkillPhase(), 450);
   }
-  let t = state.thiefUnit;
-  let dog = state.madDog;
-  let dirs = [[-1, 0], [0, -1], [0, 1], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
-  for (let d of dirs) {
-    let nr = p.r + d[0], nc = p.c + d[1];
-    if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
-      let el = document.getElementById(`cell-${nr}-${nc}`);
-      if (el) {
-        const hitCat = ((t.floor || 0) === pFloor && nr === t.r && nc === t.c);
-        const hitRat = (dog && dog.active && (dog.floor || 0) === pFloor && nr === dog.r && nc === dog.c);
-        if (hitCat || hitRat) {
-          el.classList.add('taser-target');
-        } else {
-          el.classList.add('taser-range');
-        }
-      }
-    }
-  }
-  updateHUD();
-}
-
-
-function clearTaserHighlights() {
-  biteEmptyTileSelected = false;
-  selectedMoveTarget = null;
-  const existingArrow = document.getElementById('move-target-arrow');
-  if (existingArrow) existingArrow.remove();
-  document.querySelectorAll('.taser-range').forEach(el => el.classList.remove('taser-range'));
-  document.querySelectorAll('.taser-target').forEach(el => el.classList.remove('taser-target'));
 }
 
 
@@ -3652,10 +3580,9 @@ async function startControlledRatTurn(onComplete) {
 
 async function useRatControl() {
   const currentCount = state.thiefSkills.controlCount || 0;
-  if ((state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') || state.skillUsedThisTurn || !state.madDog.active || currentCount >= 2) return;
+  if (state.phase !== 'WAIT_SKILL' || state.skillUsedThisTurn || !state.madDog.active || currentCount >= 2) return;
 
 
-  clearTaserHighlights();
   state.thiefSkills.controlCount = currentCount + 1;
   state.skillUsedThisTurn = true;
   state.madDog.isScared = false;
@@ -3845,10 +3772,9 @@ async function startControlledNpcTurn(onComplete) {
 
 async function useNpcSupport() {
   const currentCount = state.policeSkills.supportCount || 0;
-  if ((state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') || state.skillUsedThisTurn || !state.policeNpc.active || currentCount >= 2) return;
+  if (state.phase !== 'WAIT_SKILL' || state.skillUsedThisTurn || !state.policeNpc.active || currentCount >= 2) return;
 
 
-  clearTaserHighlights();
   state.policeSkills.supportCount = currentCount + 1;
   state.skillUsedThisTurn = true;
   state.policeNpc.controlTurns = 2;
@@ -3928,10 +3854,9 @@ async function confirmControlledNpcMove() {
 
 
 function useDisguise() {
-  if ((state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') || state.skillUsedThisTurn || state.thiefSkills.disguiseCount >= 2) return;
+  if (state.phase !== 'WAIT_SKILL' || state.skillUsedThisTurn || state.thiefSkills.disguiseCount >= 2) return;
 
 
-  clearTaserHighlights();
   state.thiefSkills.disguiseCount++;
   state.skillUsedThisTurn = true;
   state.thiefSkills.isDisguised = true;
@@ -4204,7 +4129,6 @@ function finishSkillPhase() {
   state.skillWaitActive = false;
   state.skillWaitTimeLeft = 0;
   syncTopTimerDisplay();
-  if (state.phase === 'TASER_TARGETING') clearTaserHighlights();
   if (state.phase === 'RAT_CONTROL_TARGETING') clearRatControlHighlights();
   if (state.phase === 'NPC_CONTROL_TARGETING') clearNpcControlHighlights();
 
@@ -4241,28 +4165,6 @@ function handleTileClick(r, c, floor = viewedFloor) {
     if (npcControlTargets.some(cell => cell.r === r && cell.c === c && (cell.floor || 0) === (floor || 0))) {
       setMoveArrowTarget(r, c, floor || 0);
     }
-  } else if (state.phase === 'TASER_TARGETING') {
-    let clickedEl = document.getElementById(`cell-${r}-${c}`);
-    const isInRange = clickedEl && (clickedEl.classList.contains('taser-range') || clickedEl.classList.contains('taser-target'));
-
-    if (isInRange && (floor || 0) === (state.policeUnit.floor || 0)) {
-      biteEmptyTileSelected = false;
-      clearMoveArrowTarget();
-      selectedMoveTarget = { r, c, floor: floor || 0 };
-      if (clickedEl) {
-        const arrow = document.createElement('div');
-        arrow.className = 'move-target-arrow';
-        arrow.id = 'move-target-arrow';
-        arrow.innerText = '▼';
-        clickedEl.appendChild(arrow);
-      }
-      updateHUD();
-      return;
-    }
-
-    clearMoveArrowTarget();
-    biteEmptyTileSelected = true;
-    updateHUD();
   }
 }
 
@@ -5385,7 +5287,7 @@ function checkWinAndTransition() {
     syncGameStateToPlayers();
     if (skillWaitInterval) clearInterval(skillWaitInterval);
     skillWaitInterval = setInterval(() => {
-      if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') {
+      if (state.phase !== 'WAIT_SKILL') {
         clearInterval(skillWaitInterval);
         skillWaitInterval = null;
         state.skillWaitActive = false;
@@ -5421,7 +5323,7 @@ function startSkillWaitPhase() {
   syncGameStateToPlayers();
   if (skillWaitInterval) clearInterval(skillWaitInterval);
   skillWaitInterval = setInterval(() => {
-    if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') {
+    if (state.phase !== 'WAIT_SKILL') {
       clearInterval(skillWaitInterval);
       skillWaitInterval = null;
       state.skillWaitActive = false;
@@ -5444,44 +5346,36 @@ function startSkillWaitPhase() {
 
 
 const GAME_PROBABILITIES = {
-  quizBonusChance: 0.45,
-  randomEventChance: 0.10,
-  ratCalmDownChance: 0.25,
-  ratControlledStepWeights: [0.22, 0.22, 0.18, 0.16, 0.12, 0.10],
+  quizBonusChance: 0.35,
+  randomEventChance: 0.3,
+  policeNpcHitChance: 0.5,
+  ratCalmDownChance: 0.3,
+  ratControlledStepWeights: [10, 20, 30, 20, 15, 5],
   dogTaser: {
     ratScareChance: 0.75,
-    catHitProtected: 0.50,
-    catHitNormal: 0.85
+    catHitProtected: 0.35,
+    catHitNormal: 0.65
   },
-  policeNpcHitChance: 0.70,
   ratBite: {
-    targetPoliceChanceWhenBoth: 0.60,
+    targetPoliceChanceWhenBoth: 0.75,
     controlledPolice: {
       missEnraged: 0.15,
       missNormal: 0.25,
-      stunEndEnraged: 0.60,
+      stunEndEnraged: 0.65,
       stunEndNormal: 0.55
     },
     normalPolice: {
       hitEnraged: 0.85,
-      hitNormal: 0.70,
+      hitNormal: 0.75,
       stunEnraged: 0.50,
-      stunNormal: 0.35
+      stunNormal: 0.30
     },
     catStun: {
-      enraged: 0.65,
-      normal: 0.45
+      enraged: 0.75,
+      normal: 0.65
     }
   }
 };
-
-
-window.addEventListener('resize', () => {
-  if (document.getElementById('screen-game').classList.contains('active')) {
-    boardScale = getDefaultBoardScale();
-    applyBoardZoom();
-  }
-});
 </script>
 </body>
 </html>
