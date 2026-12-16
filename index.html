@@ -3447,42 +3447,54 @@ function executeBiteOnTarget(r, c) {
 
 function useTaser() {
   if (!canUseBiteNow() || state.currentTeam !== 'POLICE') return;
-  if (state.phase !== 'WAIT_SKILL' && state.phase !== 'TASER_TARGETING') return;
 
+  if (state.phase === 'TASER_TARGETING') {
+    if (biteEmptyTileSelected) {
+      biteEmptyTileSelected = false;
+      clearTaserHighlights();
+      state.phase = 'WAIT_SKILL';
+      updateHUD();
+      return;
+    }
+    if (selectedMoveTarget) {
+      executeBiteOnTarget(selectedMoveTarget.r, selectedMoveTarget.c);
+    }
+    return;
+  }
+
+  if (state.phase !== 'WAIT_SKILL') return;
+
+  biteEmptyTileSelected = false;
+  state.phase = 'TASER_TARGETING';
+  clearMoveArrowTarget();
   clearTaserHighlights();
 
-  const p = state.policeUnit;
+
+  let p = state.policeUnit;
   const pFloor = p.floor || 0;
   if (viewedFloor !== pFloor) {
     renderGameBoardFloor(pFloor);
   }
-
-  const t = state.thiefUnit;
-  const dog = state.madDog;
-  const dirs = [[-1, 0], [0, -1], [0, 1], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
-
-  let targetCoord = null;
+  let t = state.thiefUnit;
+  let dog = state.madDog;
+  let dirs = [[-1, 0], [0, -1], [0, 1], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
   for (let d of dirs) {
     let nr = p.r + d[0], nc = p.c + d[1];
     if (nr >= 0 && nr < MAP_SIZE && nc >= 0 && nc < MAP_SIZE) {
-      const hitCat = state.thiefLives > 0 && (t.floor || 0) === pFloor && nr === t.r && nc === t.c;
-      const hitRat = dog && dog.active && !dog.isScared && (dog.floor || 0) === pFloor && nr === dog.r && nc === dog.c;
-      if (hitCat || hitRat) {
-        targetCoord = { r: nr, c: nc };
-        break;
+      let el = document.getElementById(`cell-${nr}-${nc}`);
+      if (el) {
+        const hitCat = ((t.floor || 0) === pFloor && nr === t.r && nc === t.c);
+        const hitRat = (dog && dog.active && (dog.floor || 0) === pFloor && nr === dog.r && nc === dog.c);
+        if (hitCat || hitRat) {
+          el.classList.add('taser-target');
+        } else {
+          el.classList.add('taser-range');
+        }
       }
     }
   }
-
-  if (targetCoord) {
-    executeBiteOnTarget(targetCoord.r, targetCoord.c);
-  } else {
-    state.skillUsedThisTurn = true;
-    triggerVFX('jewel', '범위 내 대상 없음', p.r, p.c);
-    finishSkillPhase();
-  }
+  updateHUD();
 }
-
 
 
 function clearTaserHighlights() {
@@ -5368,7 +5380,7 @@ function checkWinAndTransition() {
 function startSkillWaitPhase() {
   state.phase = 'WAIT_SKILL';
   state.skillWaitActive = true;
-  state.skillWaitTimeLeft = 5;
+  state.skillWaitTimeLeft = 10;
   updateHUD();
 
 
