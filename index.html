@@ -71,9 +71,6 @@ button.btn-confirm-move:active {
   border: 1px solid #e2e8f0; margin-bottom: 14px;
 }
 .net-box label { font-weight: 800; font-size: 13px; color: #475569; display: block; margin-bottom: 6px; }
-.net-role-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-.net-role-tab { flex: 1; padding: 8px 6px; font-size: 12px; margin: 0; border-radius: 8px; background: #e2e8f0; color: #334155; box-shadow: 0 3px 0 #cbd5e1; }
-.net-role-tab.active { background: #2563eb; color: #ffffff; box-shadow: 0 3px 0 #1d4ed8; }
 .net-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 .net-input {
   flex: 1; padding: 9px 11px; border-radius: 8px; border: 1px solid #cbd5e1;
@@ -446,21 +443,27 @@ button.btn-confirm-move:active {
 <body>
 <div id="vfx-container" class="vfx-layer"></div>
 
+<div id="modal-host-auth" class="modal-overlay">
+  <div class="modal">
+    <h3 style="color:#2563eb; margin-top:0; font-size:18px;">HOST 인증</h3>
+    <input type="password" id="host-auth-code-input" class="net-input" placeholder="821004" style="width:100%; box-sizing:border-box; text-align:center; font-size:16px;" onkeydown="if(event.key==='Enter') submitHostAuthCode()">
+    <div id="host-auth-err" style="color:#ef4444; font-size:12px; font-weight:700; margin-top:8px; min-height:18px;"></div>
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn-green" onclick="submitHostAuthCode()" style="flex:1; margin:0;">제출</button>
+      <button onclick="closeHostAuthModal()" style="flex:1; margin:0; background:#94a3b8; box-shadow:0 4px 0 #64748b;">닫기</button>
+    </div>
+  </div>
+</div>
+
 <div id="screen-main" class="screen active">
   <div class="menu-box">
-    <h1 style="color:#42a5f5;">🐕 <span id="title-vs-trigger" style="cursor:pointer;" onclick="openHostSecretModal()" title="VS">VS</span> 🐈</h1>
+    <h1 style="color:#42a5f5;">🐕 <span onclick="openHostAuthModal()" style="cursor:pointer;" title="HOST">VS</span> 🐈</h1>
     <p style="margin-top:-4px; margin-bottom: 14px; color:#64748b; font-size:13px;">Hiss & Bark with Rat</p>
 
-
     <div class="net-box">
-      <div class="net-role-tabs" id="net-role-tabs-bar">
-        <button id="tab-role-1p" class="net-role-tab" onclick="selectNetRole('1P')">🐕 1P</button>
-        <button id="tab-role-2p" class="net-role-tab" onclick="selectNetRole('2P')">🐈 2P</button>
-      </div>
-
-      <div id="host-net-panel" style="display:none;">
+      <div id="host-net-panel">
         <div class="net-row">
-          <input type="text" id="host-room-input" class="net-input" placeholder="code.">
+          <input type="text" id="host-room-input" class="net-input" placeholder="code">
           <button id="btn-open-room" class="btn-green" onclick="openHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">방개설</button>
         </div>
         <div class="net-row" id="host-room-id-row" style="display:none;">
@@ -473,19 +476,17 @@ button.btn-confirm-move:active {
         </div>
       </div>
 
-      <div id="player-net-panel">
+      <div id="player-net-panel" style="display:none;">
         <div class="net-row">
           <input type="text" id="join-host-id" class="net-input" placeholder="Code">
           <button id="btn-join-room" class="btn-green" onclick="joinHostRoom()" style="margin:0; padding:9px 12px; font-size:12px;">Enter</button>
         </div>
       </div>
 
-
       <div id="net-status-text" class="net-status">🐕 or 🐈 select</div>
     </div>
 
-
-    <div id="host-map-quiz-box" style="display:none;">
+    <div id="host-map-quiz-box">
       <div class="theme-selector-box">
         <label>🗺️ 작전 구역 테마 선택</label>
         <div class="theme-select-row">
@@ -497,23 +498,9 @@ button.btn-confirm-move:active {
         </div>
       </div>
 
-
       <button class="btn-blue" onclick="changeScreen('screen-quiz')" style="width:100%; margin:4px 0;">퀴즈 구성</button>
       <button class="btn-green" onclick="openMapEditor()" style="width:100%; margin:4px 0;">🛠️ 맵 만들기</button>
       <button id="btn-start-match" onclick="startMatchFromMain()" style="width:100%; margin:4px 0;">전술 매치 시작</button>
-    </div>
-  </div>
-</div>
-
-<div id="modal-host-secret" class="modal-overlay">
-  <div class="modal" style="max-width: 340px;">
-    <h3 style="margin-top:0; color:#2563eb; font-size:16px;">HOST 인증</h3>
-    <div class="net-row" style="margin-top:12px;">
-      <input type="password" id="host-secret-input" class="net-input" placeholder="인증 코드 입력" onkeydown="if(event.key==='Enter') submitHostSecretCode()">
-    </div>
-    <div style="display:flex; gap:6px; margin-top:12px;">
-      <button class="btn-green" onclick="submitHostSecretCode()" style="flex:1; margin:0;">제출</button>
-      <button onclick="closeHostSecretModal()" style="flex:1; margin:0; background:#cbd5e1; color:#334155; box-shadow:0 4px 0 #94a3b8;">취소</button>
     </div>
   </div>
 </div>
@@ -529,7 +516,6 @@ button.btn-confirm-move:active {
       <button class="btn-blue" onclick="downloadSampleJson()">📄 샘플 양식 받기</button>
       <button class="btn-red" onclick="clearAllQuizzes()">🗑️ 전체 삭제</button>
     </div>
-
 
     <div class="input-row">
       <input type="text" id="q-text" placeholder="퀴즈 텍스트 문항을 기입하세요">
@@ -725,7 +711,7 @@ function ensureFirebaseInit() {
     return null;
   }
   if (!FIREBASE_CONFIG.databaseURL || FIREBASE_CONFIG.databaseURL.includes('YOUR_PROJECT_ID')) {
-    alert('CONFIG을 먼저 입력해주세요!');
+    alert('CONFIG에 본인의 설정값(databaseURL 등)을 먼저 입력해주세요!');
     return null;
   }
   if (!firebase.apps.length) {
@@ -802,95 +788,63 @@ function stopClientDiceSpinPreview() {
   if (diceDisplay) diceDisplay.classList.remove('dice-anim');
 }
 
-
-function selectNetRole(role) {
-  net.role = role;
-  ['1P', '2P'].forEach(r => {
-    const el = document.getElementById(`tab-role-${r.toLowerCase()}`);
-    if (el) el.classList.toggle('active', r === role);
-  });
-
-
-  const isHost = role === 'HOST';
-  const tabsBar = document.getElementById('net-role-tabs-bar');
-  if (tabsBar) tabsBar.style.display = isHost ? 'none' : 'flex';
-  document.getElementById('host-net-panel').style.display = isHost ? 'block' : 'none';
-  document.getElementById('player-net-panel').style.display = isHost ? 'none' : 'block';
-  document.getElementById('host-map-quiz-box').style.display = isHost ? 'block' : 'none';
-
-
-  if (isHost) {
-    ensureFirebaseInit();
-    setNetStatus('👑 HOST 모드: [방개설] 버튼을 누르세요.');
-  } else {
-    const teamLabel = role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
-    setNetStatus(`${teamLabel} 모드: 방 코드를 입력하고 [입장]하세요.`);
-  }
+function openHostAuthModal() {
+  const modal = document.getElementById('modal-host-auth');
+  const input = document.getElementById('host-auth-code-input');
+  const err = document.getElementById('host-auth-err');
+  if (err) err.innerText = '';
+  if (input) input.value = '';
+  if (modal) modal.style.display = 'flex';
+  setTimeout(() => input && input.focus(), 50);
 }
 
-
-function openHostSecretModal() {
-  const modal = document.getElementById('modal-host-secret');
-  const input = document.getElementById('host-secret-input');
-  if (!modal || !input) return;
-  input.value = '';
-  modal.style.display = 'flex';
-  setTimeout(() => input.focus(), 50);
-}
-
-
-function closeHostSecretModal() {
-  const modal = document.getElementById('modal-host-secret');
+function closeHostAuthModal() {
+  const modal = document.getElementById('modal-host-auth');
   if (modal) modal.style.display = 'none';
 }
 
-
-async function submitHostSecretCode() {
-  const input = document.getElementById('host-secret-input');
+async function submitHostAuthCode() {
+  const input = document.getElementById('host-auth-code-input');
+  const err = document.getElementById('host-auth-err');
   const code = input ? input.value.trim() : '';
   if (code !== '821004') {
-    alert('코드가 일치하지 않습니다.');
-    if (input) {
-      input.value = '';
-      input.focus();
-    }
+    if (err) err.innerText = '코드가 일치하지 않습니다.';
     return;
   }
-  closeHostSecretModal();
-  selectNetRole('HOST');
-  await triggerTitleGoogleLogin();
-}
 
-
-async function triggerTitleGoogleLogin() {
   const init = ensureFirebaseInit();
   if (!init) return;
   const { auth } = init;
 
-
   try {
-    setNetStatus('Google 로그인 창을 여는 중...');
+    if (err) err.innerText = '로그인 중...';
     const provider = new firebase.auth.GoogleAuthProvider();
     const cred = await auth.signInWithPopup(provider);
     const email = (cred.user && cred.user.email) || '로그인 완료';
+
+    closeHostAuthModal();
+    net.role = 'HOST';
+    document.getElementById('host-net-panel').style.display = 'block';
+    document.getElementById('player-net-panel').style.display = 'none';
+    document.getElementById('host-map-quiz-box').style.display = 'block';
     setNetStatus(`✅ 로그인됨: ${email}`);
-  } catch (err) {
-    if (err && err.code === 'auth/popup-blocked') {
-      setNetStatus('❌ 팝업이 차단되었습니다. 브라우저 팝업 허용 후 다시 시도하세요.');
-    } else if (err && err.code === 'auth/popup-closed-by-user') {
-      setNetStatus('로그인 창이 닫혔습니다.');
-    } else {
-      setNetStatus(`❌ 로그인 오류: ${err.message}`);
+  } catch (e) {
+    if (err) {
+      if (e && e.code === 'auth/popup-blocked') {
+        err.innerText = '팝업이 차단되었습니다.';
+      } else if (e && e.code === 'auth/popup-closed-by-user') {
+        err.innerText = '로그인 창이 닫혔습니다.';
+      } else {
+        err.innerText = `로그인 오류: ${e.message}`;
+      }
     }
   }
 }
-
 
 function setNetStatus(msg) {
   const el = document.getElementById('net-status-text');
   if (el) el.innerText = msg;
 }
-
 
 function updateHostSlotBadges() {
   const b1 = document.getElementById('badge-1p');
@@ -936,7 +890,11 @@ function destroyPeerIfAny() {
 }
 
 async function openHostRoom() {
-  selectNetRole('HOST');
+  net.role = 'HOST';
+  document.getElementById('host-net-panel').style.display = 'block';
+  document.getElementById('player-net-panel').style.display = 'none';
+  document.getElementById('host-map-quiz-box').style.display = 'block';
+
   const init = ensureFirebaseInit();
   if (!init) return;
   const { db, auth } = init;
@@ -2077,7 +2035,7 @@ function getDefaultBoardScale() {
   return 1.0;
 }
 
-function applyBoardZoom() {ㅎ
+function applyBoardZoom() {
   const board = document.getElementById('map-board');
   const label = document.getElementById('zoom-label');
   if (board) board.style.transform = `scale(${boardScale.toFixed(2)})`;
