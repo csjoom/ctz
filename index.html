@@ -1742,7 +1742,7 @@ function handleClientReceivedData(payload) {
     const teamText = payload.role === '1P' ? '🐕 1P (소대)' : '🐈 2P (연합)';
     setNetStatus(`✅ ${teamText}로 배정되었습니다! (방 코드: ${payload.roomId})`);
   } else if (payload.type === 'ROOM_FULL') {
-    setNetStatus('❌ 방 인원(1P, 2P)이 가득 찼습니다.');
+    setNetStatus('❌ 방 인원이 가득 찼습니다.');
   } else if (payload.type === 'START_GAME') {
     applyRemoteStartGame(payload);
   } else if (payload.type === 'SYNC_STATE') {
@@ -2336,7 +2336,7 @@ function saveCustomMapToSelect() {
   refreshMapSelectOptions(`custom_${mapName}`);
   refreshEditorMapSelectOptions(mapName);
   changeScreen('screen-main');
-  alert(`"${mapName}" 맵(1F + B1 지하)이 저장되어 선택 목록에 추가되었습니다!`);
+  alert(`"${mapName}" 맵이 저장되어 선택 목록에 추가되었습니다!`);
 }
 
 function exportCustomMapJson() {
@@ -2820,11 +2820,11 @@ function updateMoveConfirmButton() {
   } else if (state.phase === 'RAT_CONTROL_TARGETING' && ratControlTargets.length > 0) {
     moveBtn.style.display = 'inline-block';
     moveBtn.disabled = !selectedRatTarget || !canAct;
-    moveBtn.innerText = selectedRatTarget ? '🐾쥐 이동' : '🐁칸선택';
+    moveBtn.innerText = selectedRatTarget ? '🐁 이동' : '🎯선택';
   } else if (state.phase === 'NPC_CONTROL_TARGETING' && npcControlTargets.length > 0) {
     moveBtn.style.display = 'inline-block';
     moveBtn.disabled = !selectedNpcTarget || !canAct;
-    moveBtn.innerText = selectedNpcTarget ? '🐩NPC 이동' : '🐩칸선택';
+    moveBtn.innerText = selectedNpcTarget ? '🐩 이동' : '🎯선택';
   } else {
     moveBtn.style.display = 'none';
     moveBtn.disabled = true;
@@ -4320,13 +4320,13 @@ function tryPoliceNpcAdjacentBite() {
   if (nFloor === (state.thiefUnit.floor || 0) && isWithinAdjacent8Range(npc.r, npc.c, state.thiefUnit.r, state.thiefUnit.c)) {
     playSound(SOUND_FILES.bite);
     if (state.thiefSkills.isDisguised) {
-      triggerVFX('jewel', '🐩 물기 MISS!', state.thiefUnit.r, state.thiefUnit.c);
+      triggerVFX('jewel', 'MISS!', state.thiefUnit.r, state.thiefUnit.c);
     } else if (Math.random() < GAME_PROBABILITIES.policeNpcHitChance) {
-      triggerVFX('stun', '🐩 물기!', state.thiefUnit.r, state.thiefUnit.c);
+      triggerVFX('stun', '물기!', state.thiefUnit.r, state.thiefUnit.c);
       arrestThief(state.thiefUnit.r, state.thiefUnit.c);
       return true;
     } else {
-      triggerVFX('jewel', '🐩 물기 MISS!', state.thiefUnit.r, state.thiefUnit.c);
+      triggerVFX('jewel', 'MISS!', state.thiefUnit.r, state.thiefUnit.c);
     }
   }
 
@@ -4336,9 +4336,9 @@ function tryPoliceNpcAdjacentBite() {
       state.madDog.isScared = true;
       state.madDog.rageTurns = 0;
       state.madDog.controlTurns = 0;
-      triggerVFX('bite', '🐩 쥐 물기!', state.madDog.r, state.madDog.c);
+      triggerVFX('bite', '물기!', state.madDog.r, state.madDog.c);
     } else {
-      triggerVFX('jewel', '🐩 쥐 MISS!', state.madDog.r, state.madDog.c);
+      triggerVFX('jewel', 'MISS!', state.madDog.r, state.madDog.c);
     }
   }
 
@@ -4454,7 +4454,7 @@ function checkRatRangeBite(isBuffed = false, isControlled = false) {
         triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
       } else {
         state.policeUnit.penalty = 1;
-        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
+        triggerVFX('bite', '🎲 -1', state.policeUnit.r, state.policeUnit.c);
       }
     } else {
       const hitChance = isBuffed ? p.normalPolice.hitEnraged : p.normalPolice.hitNormal;
@@ -4467,7 +4467,7 @@ function checkRatRangeBite(isBuffed = false, isControlled = false) {
         triggerVFX('stun', 'STUN!', state.policeUnit.r, state.policeUnit.c);
       } else {
         state.policeUnit.penalty = 1;
-        triggerVFX('bite', '주사위 -1', state.policeUnit.r, state.policeUnit.c);
+        triggerVFX('bite', '🎲 -1', state.policeUnit.r, state.policeUnit.c);
       }
     }
   } else if (chosenTarget === 'THIEF') {
