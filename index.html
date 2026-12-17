@@ -3135,7 +3135,7 @@ function useTaser() {
 
   if (!inRangeCat && !inRangeRat) {
     state.lastSkillResult = { skill: 'BITE', team: 'POLICE', hit: false, reason: 'NO_TARGET', r: p.r, c: p.c, ts: Date.now() };
-    triggerVFX('jewel', '범위 내 대상 없음!', p.r, p.c);
+    triggerVFX('jewel', '😖', p.r, p.c);
     finishSkillPhase();
     return;
   }
