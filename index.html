@@ -2135,9 +2135,13 @@ function refreshMapSelectOptions(selectedValue = null) {
   if (!select) return;
   const prevValue = selectedValue || select.value;
   select.innerHTML = `
-    <option value="downtown">🏙️ 도시 중심가</option>
-    <option value="park">🌳 센트럴 파크</option>
-    <option value="highway">⚡ 하이웨이 블록</option>
+            <option value="downtown">🏙️ 도시 중심가</option>
+            <option value="park">🌳 센트럴 파크</option>
+            <option value="highway">⚡ 하이웨이 블록</option>
+            <option value="canal">🌉 운하 도시</option>
+            <option value="maze">🌲 미로 숲</option>
+            <option value="crossroads">🚦 십자 교차로</option>
+            <option value="fortress">🏰 요새 지대</option>
   `;
   Object.keys(savedCustomMaps).forEach(mapName => {
     const opt = document.createElement('option');
