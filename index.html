@@ -568,7 +568,7 @@ button.btn-confirm-move:active {
     <h2 style="margin-top:0; color:#42a5f5;">퀴즈설정</h2>
 
     <div class="json-ctrl-box">
-      <input type="file" id="json-file-input" accept=".json" style="display:none;" onchange="importJsonFile(event)">
+      <input type="file" id="json-file-input" accept=".json,application/json" style="display:none;" onchange="importJsonFile(event)">
       <button class="btn-green" onclick="document.getElementById('json-file-input').click()">📂 JSON 불러오기</button>
       <button class="btn-purple" onclick="exportJsonFile()">💾 JSON 저장하기</button>
       <button class="btn-blue" onclick="downloadSampleJson()">📄 샘플 양식 받기</button>
@@ -677,7 +677,7 @@ button.btn-confirm-move:active {
   <div class="modal" style="border: 3px solid #f59e0b;">
     <h3 style="color:#f59e0b; margin-top:0; font-size:17px;">🎯퀴즈</h3>
     <p id="player-quiz-question" style="font-size: 17px; font-weight:800; margin: 16px 0; color:#1e293b; line-height:1.45; word-break:keep-all;"></p>
-    <p style="font-size:12px; color:#64748b; margin:0;">정답자 판정은 HOST가 진행합니다.</p>
+    <p style="font-size:12px; color:#64748b; margin:0;">정답자 판정은 사회자가 진행합니다.</p>
   </div>
 </div>
 
