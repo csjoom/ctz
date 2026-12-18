@@ -3935,6 +3935,53 @@ function openQuiz() {
   document.getElementById('modal-quiz').style.display = 'flex';
 }
 
+function openBulkQuizModal() {
+  const modal = document.getElementById('modal-bulk-quiz');
+  const textarea = document.getElementById('bulk-quiz-textarea');
+  if (textarea) {
+    textarea.value = quizzes.map(item => `${item.q}, ${item.a}`).join('\n');
+  }
+  if (modal) modal.style.display = 'flex';
+  setTimeout(() => textarea && textarea.focus(), 40);
+}
+
+function closeBulkQuizModal() {
+  const modal = document.getElementById('modal-bulk-quiz');
+  if (modal) modal.style.display = 'none';
+}
+
+function applyBulkQuizzes() {
+  const textarea = document.getElementById('bulk-quiz-textarea');
+  if (!textarea) return;
+
+  const lines = textarea.value.split(/\r?\n/);
+  const parsed = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const commaIdx = line.indexOf(',');
+    if (commaIdx === -1) continue;
+
+    const q = line.slice(0, commaIdx).trim();
+    const a = line.slice(commaIdx + 1).trim();
+    if (q && a) {
+      parsed.push({ q, a });
+    }
+  }
+
+  if (parsed.length === 0) {
+    alert('형식에 맞는 퀴즈가 없습니다. (예: 문제1, 정답1)');
+    return;
+  }
+
+  quizzes = parsed;
+  localStorage.setItem('iso_tactics_quizzes', JSON.stringify(quizzes));
+  renderQuizList();
+  closeBulkQuizModal();
+}
+
 function pushQuizToPlayers() {
   if (net.role !== 'HOST') return;
   const qText = document.getElementById('quiz-question').innerText;
