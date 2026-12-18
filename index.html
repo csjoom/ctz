@@ -567,21 +567,34 @@ button.btn-confirm-move:active {
   <div class="quiz-setup">
     <h2 style="margin-top:0; color:#42a5f5;">퀴즈설정</h2>
 
-    <div class="json-ctrl-box">
-      <input type="file" id="json-file-input" accept=".json,application/json" style="display:none;" onchange="importJsonFile(event)">
-      <button class="btn-green" onclick="document.getElementById('json-file-input').click()">📂 JSON 불러오기</button>
-      <button class="btn-purple" onclick="exportJsonFile()">💾 JSON 저장하기</button>
-      <button class="btn-blue" onclick="downloadSampleJson()">📄 샘플 양식 받기</button>
-      <button class="btn-red" onclick="clearAllQuizzes()">🗑️ 전체 삭제</button>
-    </div>
-
     <div class="input-row">
       <input type="text" id="q-text" placeholder="퀴즈 텍스트 문항을 기입하세요">
       <input type="text" id="a-text" placeholder="정답">
       <button onclick="addQuiz()">등록</button>
     </div>
     <div class="quiz-list" id="quiz-list"></div>
-    <button onclick="changeScreen('screen-main')" style="width:100%; margin-top:12px; background:#94a3b8; box-shadow: 0 3px 0 #64748b;">메인 화면으로</button>
+
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn-blue" onclick="openBulkQuizModal()" style="flex:1; margin:0;">전체설정</button>
+      <button class="btn-red" onclick="clearAllQuizzes()" style="flex:1; margin:0;">전체삭제</button>
+      <button onclick="changeScreen('screen-main')" style="flex:1; margin:0; background:#94a3b8; box-shadow: 0 3px 0 #64748b;">메인화면</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-bulk-quiz" class="modal-overlay">
+  <div class="modal" style="max-width: 520px; text-align:left;">
+    <h3 style="margin:0 0 8px 0; color:#2563eb; font-size:17px;">퀴즈 전체설정</h3>
+    <p style="margin:0 0 10px 0; font-size:12px; color:#64748b;">
+      한 줄에 하나씩 <code>문제, 정답</code> 형태로 입력하세요. (정답에 쉼표가 있으면 첫 번째 쉼표 기준으로 분리됩니다.)
+    </p>
+    <textarea id="bulk-quiz-textarea" rows="8"
+      placeholder="문제1, 정답1&#10;문제2, 정답2&#10;문제3, 정답3"
+      style="width:100%; padding:12px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-family:inherit; font-size:14px; line-height:1.5; resize:vertical; outline:none;"></textarea>
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn-green" onclick="applyBulkQuizzes()" style="flex:1; margin:0;">일괄 적용</button>
+      <button onclick="closeBulkQuizModal()" style="flex:1; margin:0; background:#cbd5e1; color:#334155; box-shadow:0 3px 0 #94a3b8;">취소</button>
+    </div>
   </div>
 </div>
 
