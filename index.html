@@ -484,6 +484,36 @@ button.btn-confirm-move:active {
 .vfx-flash-stun { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(139, 92, 246, 0.6); animation: flash-fade 0.4s forwards; }
 .vfx-flash-bite { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(249, 115, 22, 0.5); animation: flash-fade 0.4s forwards; }
 @keyframes flash-fade { 0%{opacity:1;} 100%{opacity:0;} }
+
+.bulk-quiz-textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  margin-top: 10px;
+}
+.bulk-quiz-textarea:focus {
+  border-color: #3b82f6;
+  background: #ffffff;
+}
+.quiz-bottom-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.quiz-bottom-actions button {
+  flex: 1;
+  margin: 0;
+}
+
 </style>
 </head>
 <body>
@@ -568,32 +598,32 @@ button.btn-confirm-move:active {
     <h2 style="margin-top:0; color:#42a5f5;">퀴즈설정</h2>
 
     <div class="input-row">
-      <input type="text" id="q-text" placeholder="퀴즈 텍스트 문항을 기입하세요" onkeydown="if(event.key==='Enter') addQuiz()">
-      <input type="text" id="a-text" placeholder="정답" onkeydown="if(event.key==='Enter') addQuiz()">
+      <input type="text" id="q-text" placeholder="퀴즈 텍스트 문항을 기입하세요">
+      <input type="text" id="a-text" placeholder="정답">
       <button onclick="addQuiz()">등록</button>
     </div>
     <div class="quiz-list" id="quiz-list"></div>
 
-    <div style="display:flex; gap:8px; margin-top:12px;">
-      <button class="btn-blue" onclick="openBulkQuizModal()" style="flex:1; margin:0;">전체설정</button>
-      <button class="btn-red" onclick="clearAllQuizzes()" style="flex:1; margin:0;">전체삭제</button>
-      <button onclick="changeScreen('screen-main')" style="flex:1; margin:0; background:#94a3b8; box-shadow: 0 3px 0 #64748b;">메인화면</button>
+    <div class="quiz-bottom-actions">
+      <button class="btn-green" onclick="openBulkQuizModal()">전체설정</button>
+      <button class="btn-red" onclick="clearAllQuizzes()">전체삭제</button>
+      <button onclick="changeScreen('screen-main')" style="background:#94a3b8; box-shadow: 0 3px 0 #64748b;">메인화면</button>
     </div>
+
   </div>
 </div>
 
-<div id="modal-bulk-quiz" class="modal-overlay" onclick="if(event.target===this) closeBulkQuizModal()">
-  <div class="modal" style="max-width: 520px; text-align:left;">
-    <h3 style="margin:0 0 8px 0; color:#2563eb; font-size:17px;">퀴즈 전체설정</h3>
-    <p style="margin:0 0 10px 0; font-size:12px; color:#64748b;">
-      한 줄에 하나씩 <code>문제, 정답</code> 형태로 입력하세요. (정답에 쉼표가 있으면 첫 번째 쉼표 기준으로 분리됩니다.)
+<div id="modal-bulk-quiz" class="modal-overlay">
+  <div class="modal" style="max-width: 520px; text-align: left;">
+    <h3 style="margin: 0 0 6px 0; color: #2563eb; font-size: 17px;">퀴즈 전체설정</h3>
+    <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.45;">
+      한 줄에 하나씩 <code>문제, 정답</code> 형태로 입력하세요. (정답 안에 쉼표가 있으면 첫 번째 쉼표 뒤를 정답으로 인식합니다.)
     </p>
-    <textarea id="bulk-quiz-textarea" rows="8"
-      placeholder="문제1, 정답1&#10;문제2, 정답2&#10;문제3, 정답3"
-      style="width:100%; padding:12px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-family:inherit; font-size:14px; line-height:1.5; resize:vertical; outline:none;"></textarea>
-    <div style="display:flex; gap:8px; margin-top:12px;">
-      <button class="btn-green" onclick="applyBulkQuizzes()" style="flex:1; margin:0;">일괄 적용</button>
-      <button onclick="closeBulkQuizModal()" style="flex:1; margin:0; background:#cbd5e1; color:#334155; box-shadow:0 3px 0 #94a3b8;">취소</button>
+    <textarea id="bulk-quiz-textarea" class="bulk-quiz-textarea" placeholder="문제1, 정답1&#10;문제2, 정답2&#10;문제3, 정답3"></textarea>
+    <p id="bulk-quiz-msg" style="min-height: 18px; margin: 8px 0 0 0; font-size: 12px; font-weight: 700; color: #ef4444;"></p>
+    <div style="display: flex; gap: 8px; margin-top: 10px;">
+      <button class="btn-green" onclick="applyBulkQuizzes()" style="flex: 1; margin: 0;">일괄 등록</button>
+      <button onclick="closeBulkQuizModal()" style="flex: 1; margin: 0; background:#cbd5e1; color:#334155; box-shadow:0 3px 0 #94a3b8;">취소</button>
     </div>
   </div>
 </div>
@@ -2221,18 +2251,9 @@ function changeScreen(id) {
   if (id === 'screen-quiz') renderQuizList();
 }
 
-function escapeQuizHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function renderQuizList() {
   const list = document.getElementById('quiz-list');
-  list.innerHTML = quizzes.map((q, i) => `<div class="quiz-item"><div><b>Q:</b> ${escapeQuizHtml(q.q)} <br> <span style="color:#1e88e5; font-size:12px;"><b>A:</b> ${escapeQuizHtml(q.a)}</span></div><button class="btn-red" onclick="deleteQuiz(${i})" style="padding: 6px 12px; font-size: 11px; box-shadow:none;">삭제</button></div>`).join('');
+  list.innerHTML = quizzes.map((q, i) => `<div class="quiz-item"><div><b>Q:</b> ${q.q} <br> <span style="color:#1e88e5; font-size:12px;"><b>A:</b> ${q.a}</span></div><button class="btn-red" onclick="deleteQuiz(${i})" style="padding: 6px 12px; font-size: 11px; box-shadow:none;">삭제</button></div>`).join('');
 }
 
 function addQuiz() {
@@ -2251,53 +2272,6 @@ function deleteQuiz(i) {
   quizzes.splice(i, 1);
   localStorage.setItem('iso_tactics_quizzes', JSON.stringify(quizzes));
   renderQuizList();
-}
-
-function openBulkQuizModal() {
-  const modal = document.getElementById('modal-bulk-quiz');
-  const textarea = document.getElementById('bulk-quiz-textarea');
-  if (textarea) {
-    textarea.value = quizzes.map(item => `${item.q}, ${item.a}`).join('\n');
-  }
-  if (modal) modal.style.display = 'flex';
-  setTimeout(() => textarea && textarea.focus(), 40);
-}
-
-function closeBulkQuizModal() {
-  const modal = document.getElementById('modal-bulk-quiz');
-  if (modal) modal.style.display = 'none';
-}
-
-function applyBulkQuizzes() {
-  const textarea = document.getElementById('bulk-quiz-textarea');
-  if (!textarea) return;
-
-  const lines = textarea.value.split(/\r?\n/);
-  const parsed = [];
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-
-    const commaIdx = line.indexOf(',');
-    if (commaIdx === -1) continue;
-
-    const q = line.slice(0, commaIdx).trim();
-    const a = line.slice(commaIdx + 1).trim();
-    if (q && a) {
-      parsed.push({ q, a });
-    }
-  }
-
-  if (parsed.length === 0) {
-    alert('형식에 맞는 퀴즈가 없습니다. (예: 문제1, 정답1)');
-    return;
-  }
-
-  quizzes = parsed;
-  localStorage.setItem('iso_tactics_quizzes', JSON.stringify(quizzes));
-  renderQuizList();
-  closeBulkQuizModal();
 }
 
 function setEditorFloor(floor) {
@@ -2471,61 +2445,62 @@ function importCustomMapJson(event) {
   event.target.value = '';
 }
 
-function exportJsonFile() {
-  if (quizzes.length === 0) {
-    alert('저장할 문제 데이터가 없습니다.');
+function openBulkQuizModal() {
+  const modal = document.getElementById('modal-bulk-quiz');
+  const textarea = document.getElementById('bulk-quiz-textarea');
+  const msg = document.getElementById('bulk-quiz-msg');
+  if (msg) msg.innerText = '';
+  if (textarea) {
+    textarea.value = quizzes.map(item => `${item.q}, ${item.a}`).join('\n');
+  }
+  if (modal) modal.style.display = 'flex';
+  setTimeout(() => textarea && textarea.focus(), 40);
+}
+
+function closeBulkQuizModal() {
+  const modal = document.getElementById('modal-bulk-quiz');
+  if (modal) modal.style.display = 'none';
+}
+
+function applyBulkQuizzes() {
+  const textarea = document.getElementById('bulk-quiz-textarea');
+  const msg = document.getElementById('bulk-quiz-msg');
+  if (!textarea) return;
+
+  const lines = textarea.value.split(/\r?\n/);
+  const parsed = [];
+  const invalidLines = [];
+
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim();
+    if (!line) return; // 빈 줄 무시
+
+    const commaIdx = line.indexOf(',');
+    if (commaIdx === -1) {
+      invalidLines.push(idx + 1);
+      return;
+    }
+
+    const q = line.slice(0, commaIdx).trim();
+    const a = line.slice(commaIdx + 1).trim();
+    if (!q || !a) {
+      invalidLines.push(idx + 1);
+      return;
+    }
+    parsed.push({ q, a });
+  });
+
+  if (invalidLines.length > 0) {
+    if (msg) {
+      msg.innerText = `${invalidLines.join(', ')}번째 줄 형식을 확인하세요. (문제, 정답)`;
+    }
     return;
   }
-  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(quizzes, null, 2));
-  const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute("href", dataStr);
-  downloadAnchor.setAttribute("download", `퀴즈데이터_${new Date().toISOString().slice(0,10)}.json`);
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
-}
 
-function importJsonFile(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    try {
-      const parsedData = JSON.parse(e.target.result);
-      if (Array.isArray(parsedData) && parsedData.every(item => item.q !== undefined && item.a !== undefined)) {
-        if (quizzes.length > 0) {
-          const isOverwrite = confirm(`기존 목록에 추가하려면 [확인], 기존 데이터를 지우고 새 문제로 대체하려면 [취소]를 눌러주세요.\n\n(현재 문제 수: ${quizzes.length}개 / 불러온 문제 수: ${parsedData.length}개)`);
-          quizzes = isOverwrite ? [...quizzes, ...parsedData] : parsedData;
-        } else {
-          quizzes = parsedData;
-        }
-        localStorage.setItem('iso_tactics_quizzes', JSON.stringify(quizzes));
-        renderQuizList();
-        alert(`성공적으로 ${parsedData.length}개의 문제를 불러왔습니다!`);
-      } else {
-        alert('올바르지 않은 JSON 데이터 포맷입니다. [q]와 [a] 속성을 포함해야 합니다.');
-      }
-    } catch (err) {
-      alert('JSON 파일을 읽는 동안 오류가 발생했습니다: ' + err.message);
-    }
-  };
-  reader.readAsText(file);
-  event.target.value = '';
-}
-
-function downloadSampleJson() {
-  const sampleData = [
-    { "q": "대한민국의 수도는 어디일까요?", "a": "서울" },
-    { "q": "사과를 영어로 작성하세요.", "a": "apple" },
-    { "q": "3 + 5 x 2 의 결과값은?", "a": "13" }
-  ];
-  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(sampleData, null, 2));
-  const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute("href", dataStr);
-  downloadAnchor.setAttribute("download", "퀴즈_샘플양식.json");
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
+  quizzes = parsed;
+  localStorage.setItem('iso_tactics_quizzes', JSON.stringify(quizzes));
+  renderQuizList();
+  closeBulkQuizModal();
 }
 
 function clearAllQuizzes() {
@@ -4831,150 +4806,162 @@ function handlePostMoveEvents(r, c) {
       { id: 'GUST', title: "💨 빌딩숲 돌풍", text: "강력한 맞바람이 불어옵니다!<br><br><b>[효과] 다음 턴에는 주사위 결과와 관계없이 기동력이 무조건 3칸으로 제한 고정됩니다.</b>", action: () => { state.forceMoveFixed = 3; } }
     ];
     let rolledEvent = eventPool[Math.floor(Math.random() * eventPool.length)];
-    const modalTitle = `🚨 돌발 이벤트 (${currentTeamName} 대상)`;
-    state.lastRandomEvent = {
-      id: rolledEvent.id,
-      targetTeam: currentTeamName,
-      title: modalTitle,
-      text: rolledEvent.text,
-      ts: Date.now()
-    };
-
-    if (net.role === 'HOST') {
-      broadcastToPlayers({ type: 'EVENT_MODAL', title: modalTitle, desc: rolledEvent.text });
-    }
-
-    document.getElementById('event-title').innerText = modalTitle;
-    document.getElementById('event-desc').innerHTML = rolledEvent.text;
-    const confirmBtn = document.getElementById('btn-event-confirm');
-    confirmBtn.style.display = 'block';
-    document.getElementById('modal-event').style.display = 'flex';
-    confirmBtn.onclick = () => {
-      document.getElementById('modal-event').style.display = 'none';
-      rolledEvent.action();
-      syncGameStateToPlayers();
-      checkWinAndTransition();
-    };
+    const modalTitle = `🚨 돌발상황: ${currentTeamName}`;
+    state.lastRandomEvent = { id: rolledEvent.id, team: state.currentTeam, title: modalTitle, text: rolledEvent.text, ts: Date.now() };
+    setTimeout(() => { showEventModal(modalTitle, rolledEvent.text, rolledEvent.action); }, actionDelay + 300);
   } else {
-    setTimeout(checkWinAndTransition, actionDelay + 500);
+    setTimeout(checkWinAndTransition, actionDelay + 300);
   }
-}
-
-function startSkillWaitPhase() {
-  stopJuiceTimer();
-  stopLocalSkillWaitTimer();
-  state.phase = 'WAIT_SKILL';
-  state.skillWaitActive = true;
-  state.skillWaitTimeLeft = 5;
-  skillJuiceSyncToken += 1;
-
-  const activeTeam = state.currentTeam;
-  const hasRemoteOwner =
-    (activeTeam === 'POLICE' && net.conns['1P'] && net.conns['1P'].open) ||
-    (activeTeam === 'THIEF' && net.conns['2P'] && net.conns['2P'].open);
-
-  updateHUD();
-  syncGameStateToPlayers();
-
-  if (skillWaitInterval) {
-    clearInterval(skillWaitInterval);
-    skillWaitInterval = null;
-  }
-
-  if (net.role === 'HOST' && hasRemoteOwner) {
-    return;
-  }
-
-  let timeLeft = 5;
-  const tokenAtStart = skillJuiceSyncToken;
-  skillWaitInterval = setInterval(() => {
-    if (state.phase !== 'WAIT_SKILL' || tokenAtStart !== skillJuiceSyncToken) {
-      clearInterval(skillWaitInterval);
-      skillWaitInterval = null;
-      return;
-    }
-    timeLeft--;
-    state.skillWaitTimeLeft = Math.max(0, timeLeft);
-    if (timeLeft <= 0) {
-      clearInterval(skillWaitInterval);
-      skillWaitInterval = null;
-      state.skillWaitActive = false;
-      if (net.role === 'HOST') {
-        broadcastToPlayers({ type: 'SKILL_TIMER_END', token: tokenAtStart });
-      }
-      finishSkillPhase();
-    }
-  }, 1000);
-}
-
-const GAME_PROBABILITIES = {
-  quizBonusChance: 0.4,
-  randomEventChance: 0.25,
-  policeNpcHitChance: 0.7,
-  dogTaser: {
-    ratScareChance: 0.7,
-    catHitProtected: 0.4,
-    catHitNormal: 0.8
-  },
-  ratCalmDownChance: 0.35,
-  ratControlledStepWeights: [0.30, 0.25, 0.18, 0.12, 0.09, 0.06],
-  ratBite: {
-    targetPoliceChanceWhenBoth: 0.5,
-    controlledPolice: {
-      missNormal: 0.25,
-      stunEndNormal: 0.65,
-      missEnraged: 0.10,
-      stunEndEnraged: 0.70
-    },
-    normalPolice: {
-      hitNormal: 0.70,
-      stunNormal: 0.35,
-      hitEnraged: 0.85,
-      stunEnraged: 0.55
-    },
-    catStun: {
-      normal: 0.35,
-      enraged: 0.55
-    }
-  }
-};
-
-function checkWinAndTransition() {
-  if (state.thiefLives <= 0) {
-    if (net.role === 'HOST') {
-      broadcastToPlayers({ type: 'RESULT_MODAL', title: "🐕 WIN!", color: "#60a5fa", desc: "🐈가 모두 체포되었습니다!" });
-    }
-    showResultPopup("🐕 WIN!", "#60a5fa", "🐈가 모두 체포되었습니다!");
-    return;
-  }
-  if (state.jewelsFound >= 3) {
-    if (net.role === 'HOST') {
-      broadcastToPlayers({ type: 'RESULT_MODAL', title: "🐈 WIN!", color: "#f87171", desc: "🍖 3개를 획득하여 미션에 성공했습니다!" });
-    }
-    showResultPopup("🐈 WIN!", "#f87171", "🍖 3개를 획득하여 미션에 성공했습니다!");
-    return;
-  }
-
-  advanceTurnSequenceAfterStep();
 }
 
 function showResultPopup(title, color, desc) {
   stopJuiceTimer();
   stopLocalSkillWaitTimer();
-  document.getElementById('modal-dice').style.display = 'none';
-  document.getElementById('modal-event').style.display = 'none';
-  document.getElementById('modal-player-quiz').style.display = 'none';
+  if (net.role === 'HOST') {
+    broadcastToPlayers({ type: 'RESULT_MODAL', title, color, desc });
+  }
+  const modal = document.getElementById('modal-result');
+  const modalBox = modal.querySelector('.modal');
   document.getElementById('result-title').innerText = title;
   document.getElementById('result-title').style.color = color;
   document.getElementById('result-desc').innerText = desc;
-  document.getElementById('modal-result').style.display = 'flex';
+  if (color === '#ef4444') {
+    modalBox.style.borderColor = '#ef4444';
+    modalBox.style.boxShadow = '0 0 40px rgba(239, 68, 68, 0.5)';
+  } else {
+    modalBox.style.borderColor = '#3b82f6';
+    modalBox.style.boxShadow = '0 0 40px rgba(59, 130, 246, 0.5)';
+  }
+  modal.style.display = 'flex';
 }
+
+function startSkillWaitPhase() {
+  if (skillWaitInterval) {
+    clearInterval(skillWaitInterval);
+    skillWaitInterval = null;
+  }
+  skillJuiceSyncToken += 1;
+  state.skillWaitActive = true;
+  state.phase = 'WAIT_SKILL';
+  state.skillWaitTimeLeft = 5;
+  updateHUD();
+  syncGameStateToPlayers();
+
+  runLocalSkillWaitTimer();
+
+  if (net.role === 'LOCAL') {
+    skillWaitInterval = setInterval(() => {
+      state.skillWaitTimeLeft--;
+      if (state.skillWaitTimeLeft <= 0) {
+        state.skillWaitActive = false;
+        clearInterval(skillWaitInterval);
+        skillWaitInterval = null;
+
+        if (state.phase === 'WAIT_SKILL' || state.phase === 'TASER_TARGETING' || state.phase === 'RAT_CONTROL_TARGETING' || state.phase === 'NPC_CONTROL_TARGETING') {
+          finishSkillPhase();
+        }
+      }
+    }, 1000);
+  }
+}
+
+function checkWinAndTransition() {
+  if (state.thiefLives === 0) { showResultPopup('🐕 WIN!', '#3b82f6', '🐕소대가 모든 🐈을 포획하여 🍖를 지켰습니다.'); return; }
+  if (state.jewelsFound >= 3) { showResultPopup('🐈 WIN!', '#ef4444', '🐈연합이 모든 🍖를 탈취해 무사히 탈출했습니다.'); return; }
+
+  if (state.turnStage === 'WINNER_MOVE') {
+    state.turnStage = 'WINNER_SKILL';
+    if (hasAvailableSkillsForCurrentTeam()) {
+      startSkillWaitPhase();
+    } else {
+      state.turnStage = 'LOSER_MOVE';
+      startRollDice(state.loserTeam, false);
+    }
+  } else if (state.turnStage === 'LOSER_MOVE') {
+    advanceTurnSequenceAfterStep();
+  } else if (hasAvailableSkillsForCurrentTeam()) {
+    startSkillWaitPhase();
+  } else if (state.isWinnerTurn) {
+    state.skillWaitActive = false;
+    startRollDice(state.loserTeam, false);
+  } else {
+    state.skillWaitActive = false;
+    state.skillUsedThisTurn = false;
+    state.phase = 'WAIT_QUIZ';
+    updateHUD();
+    syncGameStateToPlayers();
+  }
+}
+
+const GAME_PROBABILITIES = {
+  // 퀴즈 정답 팀이 주사위 보너스(+1~2칸)를 획득할 확률
+  quizBonusChance: 0.7,
+
+  // 이동 후 돌발 이벤트가 발생할 확률
+  randomEventChance: 0.03,
+
+  // 동료 NPC(🐩)의 고양이 포획 또는 쥐 겁주기 물기 공격 적중 확률
+  policeNpcHitChance: 0.4,
+
+  // 겁먹은 쥐(isScared)가 턴 진행 시 진정할 확률
+  ratCalmDownChance: 0.25,
+
+  // 고양이가 쥐를 조종할 때 주사위 이동 칸수(1~6칸)별 가중치 (30%, 30%, 15%, 10%, 10%, 5%)
+  ratControlledStepWeights: [0.3, 0.3, 0.15, 0.1, 0.1, 0.05],
+
+  // 개(🐕)의 '😬물기' 스킬 확률
+  dogTaser: {
+    // 쥐를 공격했을 때 겁먹은 상태(😱)로 만들 확률 (40%)
+    ratScareChance: 0.4,
+    // 고양이가 보호 상태(건물/시작위치/위장)일 때 물기 적중 확률 (25%)
+    catHitProtected: 0.25,
+    // 일반 상태의 고양이에게 물기가 적중할 확률 (40%)
+    catHitNormal: 0.4
+  },
+
+  // 쥐(🐁)의 인접 범위 물기 공격 확률
+  ratBite: {
+    // 개와 고양이가 동시에 범위에 있을 때 개를 대상으로 선택할 확률
+    targetPoliceChanceWhenBoth: 0.65,
+
+    // 고양이 조종 중 쥐가 개를 공격할 때의 판정 기준 (Math.random() < 값)
+    controlledPolice: {
+      // 격노 상태일 때 MISS 구간 상한
+      missEnraged: 0.3,
+      // 격노 상태일 때 STUN 구간 상한
+      stunEndEnraged: 0.8,
+      // 일반 상태일 때 MISS 구간 상한
+      missNormal: 0.6,
+      // 일반 상태일 때 STUN 구간 상한
+      stunEndNormal: 0.8
+    },
+
+    // 일반/자율 이동 후 쥐가 개를 공격할 때의 판정 기준 (Math.random() < 값)
+    normalPolice: {
+      // 격노 상태일 때 공격 적중 상한 ##~₩₩%(주사위 -1), ₩₩%이상 MISS
+      hitEnraged: 0.5,
+      // 격노 상태일 때 STUN 구간 상한 0~##% (20%, 20%~50%는 주사위 -1)
+      stunEnraged: 0.2,
+      // 일반 상태일 때 공격 적중 상한 ##~₩₩%(주사위 -1), ₩₩%이상 MISS
+      hitNormal: 0.35,
+      // 일반 상태일 때 STUN 구간 상한 0~##% (10%, 10%~35%는 주사위 -1)
+      stunNormal: 0.1
+    },
+
+    // 쥐가 고양이(🐈)를 기절(STUN)시킬 확률
+    catStun: {
+      // 격노 상태일 때 고양이 기절 확률 (15%)
+      enraged: 0.15,
+      // 일반 상태일 때 고양이 기절 확률 (15%)
+      normal: 0.15
+    }
+  }
+};
+
 
 window.addEventListener('beforeunload', () => {
   destroyPeerIfAny();
 });
-
-selectNetRole('1P');
 </script>
 </body>
 </html>
